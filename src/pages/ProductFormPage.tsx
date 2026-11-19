@@ -1,19 +1,19 @@
-import { useEffect, useState, type FormEvent } from 'react';
+import { useEffect, useState, type FormEvent, type ReactNode } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 
-import { IconPlus, IconTrash } from '../components/icons';
+import { IconCheck, IconImage, IconPlus, IconTrash } from '../components/icons';
 import { Dropzone } from '../components/Dropzone';
 import { Field, ListEditor, Toggle } from '../components/form';
-import { ImageThumbnail } from '../components/ImageThumbnail';
 import { ApiError, api, imageSrc, resolveAssetUrl, uploadImage } from '../lib/api';
 import { useAuth } from '../lib/auth';
 import { getBrands } from '../lib/brands';
 import { getCategories } from '../lib/categories';
+import { formatMoney } from '../lib/format';
+import { PRODUCT_UNITS } from '../lib/productImport';
 import { getVendors } from '../lib/vendors';
 import type {
   Brand,
   Category,
-  GalleryImage,
   Product,
   ProductStatus,
   ProductVariant,
@@ -68,7 +68,10 @@ const EMPTY: FormState = {
 };
 
 // a different pack size (e.g. a dozen, a carton of 50) is its own variant with its own price
-const UNITS = ['piece', 'dozen', 'carton', 'set', 'roll', 'pack', 'box', 'metre', 'kg', 'litre'];
+const UNITS = PRODUCT_UNITS;
+
+// matches galleryUrls' max(10) in the backend's create schema
+const MAX_GALLERY = 10;
 
 /** Add and edit share one screen — the only difference is the request verb. Also
  * shared between the admin's Product Catalog and a vendor's My Products, just against
@@ -92,6 +95,7 @@ export function ProductFormPage() {
   const [saving, setSaving] = useState(false);
   const [uploading, setUploading] = useState(false);
   const [uploadError, setUploadError] = useState<string | null>(null);
+  const [mode, setMode] = useState<'edit' | 'preview'>('edit');
 
   // Picking a file only swaps the local preview — it doesn't touch storage.
   // The file is uploaded once, on submit, so re-picking never orphans images.
@@ -180,6 +184,10 @@ export function ProductFormPage() {
   // Admin-only: there's no vendor-scoped gallery/variant API yet (vendors.routes.js
   // only has plain product CRUD), so a vendor caller never sees these sections.
   const [galleryError, setGalleryError] = useState<string | null>(null);
+  const [galleryUploading, setGalleryUploading] = useState(false);
+  // New product only: extra photos held locally and uploaded with the form on
+  // submit (same as the main image), since there's no product id to attach to yet.
+  const [galleryFiles, setGalleryFiles] = useState<{ file: File; preview: string }[]>([]);
   const [variantError, setVariantError] = useState<string | null>(null);
 
   async function reloadExisting() {
@@ -188,18 +196,37 @@ export function ProductFormPage() {
     setExisting(r.data);
   }
 
-  async function addGalleryImage(url: string) {
-    if (!id || !url.trim()) return;
+  async function addGalleryFiles(files: File[]) {
     setGalleryError(null);
-    try {
-      await api(`/admin/products/${id}/images`, {
-        method: 'POST',
-        body: JSON.stringify({ url: url.trim() }),
-      });
-      await reloadExisting();
-    } catch (e) {
-      setGalleryError(e instanceof ApiError ? e.message : 'Could not add that image.');
+    if (isNew) {
+      setGalleryFiles((prev) => [
+        ...prev,
+        ...files
+          .slice(0, MAX_GALLERY - prev.length)
+          .map((file) => ({ file, preview: URL.createObjectURL(file) })),
+      ]);
+      return;
     }
+    setGalleryUploading(true);
+    try {
+      // one at a time — the endpoint appends each at position = current count
+      for (const file of files) {
+        const url = await uploadImage(file, '/admin');
+        await api(`/admin/products/${id}/images`, { method: 'POST', body: JSON.stringify({ url }) });
+      }
+    } catch (e) {
+      setGalleryError(e instanceof ApiError ? e.fullMessage : 'Could not add that image.');
+    } finally {
+      setGalleryUploading(false);
+      await reloadExisting().catch(() => {});
+    }
+  }
+
+  function removePendingGalleryFile(index: number) {
+    setGalleryFiles((prev) => {
+      URL.revokeObjectURL(prev[index].preview);
+      return prev.filter((_, i) => i !== index);
+    });
   }
 
   async function removeGalleryImage(imageId: string) {
@@ -209,7 +236,7 @@ export function ProductFormPage() {
       await api(`/admin/products/${id}/images/${imageId}`, { method: 'DELETE' });
       await reloadExisting();
     } catch (e) {
-      setGalleryError(e instanceof ApiError ? e.message : 'Could not remove that image.');
+      setGalleryError(e instanceof ApiError ? e.fullMessage : 'Could not remove that image.');
     }
   }
 
@@ -223,14 +250,12 @@ export function ProductFormPage() {
           size: input.size.trim() || undefined,
           unit: input.unit,
           price: Number(input.price),
-          ...(input.packOfId
-            ? { packOfId: input.packOfId, unitsPerPack: Number(input.unitsPerPack) }
-            : { stockQty: Number(input.stockQty) || 0 }),
+          stockQty: Number(input.stockQty) || 0,
         }),
       });
       await reloadExisting();
     } catch (e) {
-      setVariantError(e instanceof ApiError ? e.message : 'Could not add that variant.');
+      setVariantError(e instanceof ApiError ? e.fullMessage : 'Could not add that variant.');
     }
   }
 
@@ -244,7 +269,7 @@ export function ProductFormPage() {
       });
       await reloadExisting();
     } catch (e) {
-      setVariantError(e instanceof ApiError ? e.message : 'Could not save that variant.');
+      setVariantError(e instanceof ApiError ? e.fullMessage : 'Could not save that variant.');
     }
   }
 
@@ -255,7 +280,7 @@ export function ProductFormPage() {
       await api(`/admin/products/${id}/variants/${variantId}`, { method: 'DELETE' });
       await reloadExisting();
     } catch (e) {
-      setVariantError(e instanceof ApiError ? e.message : 'Could not delete that variant.');
+      setVariantError(e instanceof ApiError ? e.fullMessage : 'Could not delete that variant.');
     }
   }
 
@@ -266,17 +291,19 @@ export function ProductFormPage() {
     setFieldErrors({});
 
     let imageUrl = form.imageUrl.trim() || null;
-    if (imageFile) {
+    let galleryUrls: string[] = [];
+    if (imageFile || galleryFiles.length) {
       setUploading(true);
       try {
-        imageUrl = await uploadImage(imageFile, base);
+        if (imageFile) imageUrl = await uploadImage(imageFile, base);
+        galleryUrls = await Promise.all(galleryFiles.map((g) => uploadImage(g.file, base)));
       } catch (err) {
         setUploadError(err instanceof ApiError ? err.message : 'Upload failed.');
         setSaving(false);
-        setUploading(false);
         return;
+      } finally {
+        setUploading(false);
       }
-      setUploading(false);
     }
 
     const payload = {
@@ -297,6 +324,8 @@ export function ProductFormPage() {
       hsnCode: form.hsnCode.trim() || null,
       stockQty: Number(form.stockQty),
       imageUrl,
+      // only ever non-empty on create; afterwards the gallery saves on its own
+      ...(galleryUrls.length ? { galleryUrls } : {}),
       videoUrl: form.videoUrl.trim() || null,
       features: form.features.map((f) => f.trim()).filter(Boolean),
       specs: form.specs.filter((s) => s.label.trim() && s.value.trim()),
@@ -315,6 +344,8 @@ export function ProductFormPage() {
       if (err instanceof ApiError) {
         setError(err.message);
         const fieldErrors = err.details?.fieldErrors ?? {};
+        // the inputs (and their error text) only exist in the editor
+        if (Object.keys(fieldErrors).length) setMode('edit');
         setFieldErrors(
           Object.fromEntries(Object.entries(fieldErrors).map(([k, v]) => [k, v?.[0] ?? ''])),
         );
@@ -328,8 +359,23 @@ export function ProductFormPage() {
 
   if (loading) return <p className="text-sm text-ink-500">Loading product...</p>;
 
-  const preview =
+  const mainSrc =
     imagePreview || resolveAssetUrl(form.imageUrl.trim()) || (existing ? imageSrc(existing) : null);
+  // galleryImages[0] is the main image, so "more photos" starts after it
+  const morePhotos = isNew
+    ? galleryFiles.map((g, i) => ({ key: g.preview, src: g.preview, onRemove: () => removePendingGalleryFile(i) }))
+    : (existing?.galleryImages.slice(1) ?? []).map((img) => ({
+        key: img.id,
+        src: resolveAssetUrl(img.url),
+        onRemove: () => removeGalleryImage(img.id),
+      }));
+  // admin-only, like the gallery endpoints it saves through on edit
+  const canEditGallery = isAdmin && (isNew || !!existing);
+  const galleryFull = isNew && galleryFiles.length >= MAX_GALLERY;
+  const category = categories.find((c) => c.id === form.category);
+  const stock = stockStatus(form.inStock, Number(form.stockQty) || 0);
+  const err = (key: string) =>
+    fieldErrors[key] ? <p className="text-xs text-red-600">{fieldErrors[key]}</p> : null;
 
   return (
     <form onSubmit={onSubmit} className="mx-auto max-w-5xl space-y-5">
@@ -346,7 +392,23 @@ export function ProductFormPage() {
                 : 'Added in this dashboard.'}
           </p>
         </div>
-        <div className="ml-auto flex gap-2">
+        <div className="ml-auto flex items-center gap-2">
+          <div className="inline-flex rounded-lg border border-ink-100 bg-white p-0.5" role="tablist">
+            {(['edit', 'preview'] as const).map((m) => (
+              <button
+                key={m}
+                type="button"
+                role="tab"
+                aria-selected={mode === m}
+                onClick={() => setMode(m)}
+                className={`rounded-md px-3 py-1.5 text-sm font-semibold capitalize transition ${
+                  mode === m ? 'bg-ink-900 text-white' : 'text-ink-500 hover:text-ink-900'
+                }`}
+              >
+                {m}
+              </button>
+            ))}
+          </div>
           <Link to="/products" className="btn-ghost">
             Cancel
           </Link>
@@ -362,248 +424,517 @@ export function ProductFormPage() {
         </p>
       )}
 
-      <div className="grid gap-5 lg:grid-cols-3">
-        <div className="space-y-5 lg:col-span-2">
-          <section className="card space-y-4 p-5">
-            <h3 className="text-sm font-bold text-ink-900">Basics</h3>
-
-            <Field label="Product name" error={fieldErrors.name} required>
-              <input
-                className="field"
-                value={form.name}
-                onChange={(e) => set('name', e.target.value)}
-                placeholder="Hans Mini Micro Sprinkler"
-                required
-              />
-            </Field>
-
-            <div className="grid gap-4 sm:grid-cols-2">
-              <Field
-                label="SKU"
-                error={fieldErrors.sku}
-                hint={isNew ? 'Leave blank to auto-generate' : undefined}
-              >
-                <input
-                  className="field font-mono"
-                  value={form.sku}
-                  onChange={(e) => set('sku', e.target.value.toUpperCase())}
-                  placeholder="IK-HAN-MIN"
-                />
-              </Field>
-              <Field label="Category" error={fieldErrors.category} required>
-                <select
-                  className="field"
-                  value={form.category}
-                  onChange={(e) => set('category', e.target.value)}
-                  required
+      {mode === 'preview' ? (
+        <ProductPreview
+          photos={[mainSrc, ...morePhotos.map((p) => p.src)].filter((s): s is string => !!s)}
+          categoryName={category?.label ?? category?.name ?? ''}
+          name={form.name}
+          tagline={form.tagline}
+          price={Number(form.price) || 0}
+          unit={form.unit}
+          stock={stock}
+          stockQty={Number(form.stockQty) || 0}
+          variants={existing?.variants ?? []}
+          description={form.description}
+          features={form.features.map((f) => f.trim()).filter(Boolean)}
+          specs={form.specs.filter((s) => s.label.trim() && s.value.trim())}
+          videoUrl={form.videoUrl.trim()}
+        />
+      ) : (
+        <>
+          {/* The product page as customers see it, edited in place. */}
+          <div className="card overflow-hidden">
+            <div className="grid gap-8 p-6 lg:grid-cols-2">
+              <div className="space-y-3">
+                <Dropzone
+                  uploading={uploading}
+                  onFile={onFile}
+                  className={`aspect-square w-full rounded-xl bg-ink-50 ${
+                    mainSrc ? 'border border-ink-100' : 'border-2 border-dashed border-ink-200 hover:border-ink-300'
+                  }`}
                 >
-                  {categories.map((c) => (
-                    <option key={c.id} value={c.id}>
-                      {c.label ?? c.name}
-                    </option>
-                  ))}
-                </select>
-              </Field>
-            </div>
+                  {mainSrc ? (
+                    <>
+                      <img src={mainSrc} alt="" className="absolute inset-0 h-full w-full object-cover" />
+                      <span className="absolute right-2 bottom-2 rounded-md bg-ink-900/70 px-2 py-1 text-xs font-medium text-white">
+                        Replace main photo
+                      </span>
+                    </>
+                  ) : (
+                    <>
+                      <IconImage width={28} height={28} className="text-ink-300" />
+                      <p className="text-sm font-medium text-ink-500">Add the main photo</p>
+                      <p className="text-[11px] text-ink-300">Drag it here or click. JPG, PNG or WebP, up to 5MB.</p>
+                    </>
+                  )}
+                </Dropzone>
+                {uploadError && <p className="text-xs text-red-600">{uploadError}</p>}
+                {err('imageUrl')}
 
-            <Field label="Brand" error={fieldErrors.brandId}>
-              <select className="field" value={form.brandId} onChange={(e) => set('brandId', e.target.value)}>
-                <option value="">No brand</option>
-                {brands.map((b) => (
-                  <option key={b.id} value={b.id}>
-                    {b.name}
-                  </option>
-                ))}
-              </select>
-            </Field>
+                {canEditGallery && (
+                  <>
+                    <div className="grid grid-cols-5 gap-2">
+                      {morePhotos.map((p) => (
+                        <div
+                          key={p.key}
+                          className="group relative aspect-square overflow-hidden rounded-lg border border-ink-100"
+                        >
+                          {p.src && <img src={p.src} alt="" className="h-full w-full object-cover" />}
+                          <button
+                            type="button"
+                            onClick={p.onRemove}
+                            className="absolute top-1 right-1 rounded-full bg-black/60 p-1 text-white opacity-0 transition group-hover:opacity-100 focus:opacity-100"
+                            aria-label="Remove photo"
+                          >
+                            <IconTrash width={12} height={12} />
+                          </button>
+                        </div>
+                      ))}
+                      {!galleryFull && (
+                        <Dropzone
+                          uploading={galleryUploading}
+                          onFiles={addGalleryFiles}
+                          className="aspect-square w-full rounded-lg border-2 border-dashed border-ink-200 bg-ink-50 hover:border-ink-300"
+                        >
+                          <IconPlus width={16} height={16} className="text-ink-500" />
+                          <span className="text-[10px] font-medium text-ink-500">Add photos</span>
+                        </Dropzone>
+                      )}
+                    </div>
+                    {galleryError && <p className="text-xs text-red-600">{galleryError}</p>}
+                    <p className="text-[11px] text-ink-300">
+                      Up to {MAX_GALLERY} more photos, shown after the main one in the app's gallery.
+                    </p>
+                  </>
+                )}
+              </div>
 
-            {isAdmin &&
-              (isNew ? (
-                <Field label="Vendor" error={fieldErrors.vendorId} required>
+              <div className="space-y-4">
+                <div>
                   <select
-                    className="field"
-                    value={form.vendorId}
-                    onChange={(e) => set('vendorId', e.target.value)}
+                    className="inline-field text-xs font-bold tracking-wider text-brand-600 uppercase"
+                    value={form.category}
+                    onChange={(e) => set('category', e.target.value)}
+                    aria-label="Category"
                     required
                   >
-                    {vendors.map((v) => (
-                      <option key={v.id} value={v.id}>
-                        {v.storeName}
+                    {categories.map((c) => (
+                      <option key={c.id} value={c.id}>
+                        {c.label ?? c.name}
                       </option>
                     ))}
                   </select>
-                </Field>
-              ) : (
-                existing?.vendor && (
-                  <p className="text-xs text-ink-300">Sold by {existing.vendor.storeName}</p>
-                )
-              ))}
+                  {err('category')}
+                  <input
+                    className="inline-field text-2xl font-extrabold tracking-tight text-ink-900"
+                    value={form.name}
+                    onChange={(e) => set('name', e.target.value)}
+                    placeholder="Product name"
+                    aria-label="Product name"
+                    required
+                  />
+                  {err('name')}
+                  <input
+                    className="inline-field text-sm text-ink-500"
+                    value={form.tagline}
+                    onChange={(e) => set('tagline', e.target.value)}
+                    placeholder="Add a one-line tagline"
+                    aria-label="Tagline"
+                  />
+                  {err('tagline')}
+                </div>
 
-            <Field label="Tagline" error={fieldErrors.tagline}>
-              <input
-                className="field"
-                value={form.tagline}
-                onChange={(e) => set('tagline', e.target.value)}
-                placeholder="Compact micro sprinkler for close-spaced crops"
-              />
-            </Field>
+                <div>
+                  <div className="flex flex-wrap items-center gap-x-1">
+                    <span className="text-2xl font-extrabold text-ink-900">₹</span>
+                    <input
+                      className="inline-field mx-0 w-36 text-3xl font-extrabold text-ink-900"
+                      type="number"
+                      min={0}
+                      value={form.price}
+                      onChange={(e) => set('price', e.target.value)}
+                      placeholder="0"
+                      aria-label="Selling price"
+                      required
+                    />
+                    <span className="text-sm text-ink-500">/</span>
+                    <select
+                      className="inline-field mx-0 text-sm text-ink-500"
+                      value={form.unit}
+                      onChange={(e) => set('unit', e.target.value)}
+                      aria-label="Pack unit"
+                    >
+                      {UNITS.map((u) => (
+                        <option key={u} value={u}>
+                          {u}
+                        </option>
+                      ))}
+                    </select>
+                    <StockPill stock={stock} className="ml-auto" />
+                  </div>
+                  <p className="text-xs text-ink-300">Inclusive of all taxes</p>
+                  {err('price')}
+                </div>
 
-            <Field label="Description" error={fieldErrors.description}>
+                <div className="grid grid-cols-3 gap-2">
+                  <FactTile label="Available">
+                    <input
+                      // h-5 = text-sm's line height, so this tile lines up with its text-only siblings
+                      className="inline-field mx-0 h-5 w-full py-0 text-center"
+                      type="number"
+                      min={0}
+                      value={form.stockQty}
+                      onChange={(e) => set('stockQty', e.target.value)}
+                      aria-label="Stock quantity"
+                    />
+                  </FactTile>
+                  <FactTile label="Sold per">{capitalize(form.unit)}</FactTile>
+                  <FactTile label="Dispatch">24–48h</FactTile>
+                </div>
+                {err('stockQty')}
+                <Toggle
+                  label="In stock"
+                  hint="Buyable in the app"
+                  checked={form.inStock}
+                  onChange={(v) => set('inStock', v)}
+                />
+              </div>
+            </div>
+
+            <PageSection title="About this product">
               <textarea
-                className="field min-h-28 resize-y"
+                className="inline-field min-h-24 resize-y text-sm leading-relaxed text-ink-700"
                 value={form.description}
                 onChange={(e) => set('description', e.target.value)}
                 placeholder="What the product does, who it suits, how it installs."
+                aria-label="Description"
               />
-            </Field>
-          </section>
-
-          <section className="card space-y-4 p-5">
-            <h3 className="text-sm font-bold text-ink-900">Key features</h3>
-            <ListEditor
-              values={form.features}
-              placeholder="Anti-clog arrow design"
-              addLabel="Add feature"
-              onChange={(features) => set('features', features)}
-            />
-          </section>
-
-          <section className="card space-y-4 p-5">
-            <h3 className="text-sm font-bold text-ink-900">Specifications</h3>
-            <p className="-mt-2 text-xs text-ink-500">
-              Rendered as the spec table on the product page in the app.
-            </p>
-            <SpecEditor specs={form.specs} onChange={(specs) => set('specs', specs)} />
-          </section>
-        </div>
-
-        <div className="space-y-5">
-          <section className="card space-y-4 p-5">
-            <h3 className="text-sm font-bold text-ink-900">Pricing</h3>
-            <Field label="Selling price" error={fieldErrors.price} required>
-              <input
-                className="field"
-                type="number"
-                min={0}
-                value={form.price}
-                onChange={(e) => set('price', e.target.value)}
-                required
+              {err('description')}
+              <p className="pt-1 text-xs font-semibold text-ink-500">
+                Key features <span className="font-normal text-ink-300">(the app shows the first {MAX_HIGHLIGHTS})</span>
+              </p>
+              <ListEditor
+                values={form.features}
+                placeholder="Anti-clog arrow design"
+                addLabel="Add feature"
+                onChange={(features) => set('features', features)}
               />
-            </Field>
-            <Field label="Pack unit">
-              <select className="field" value={form.unit} onChange={(e) => set('unit', e.target.value)}>
-                {UNITS.map((u) => (
-                  <option key={u} value={u}>
-                    {u}
-                  </option>
-                ))}
-              </select>
-            </Field>
-            <div className="grid grid-cols-2 gap-3">
-              <Field label="GST %" error={fieldErrors.gstRate} hint="Included in the price.">
-                <input
-                  className="field"
-                  type="number"
-                  min={0}
-                  max={40}
-                  step="0.01"
-                  list="gst-rates"
-                  placeholder="Not set"
-                  value={form.gstRate}
-                  onChange={(e) => set('gstRate', e.target.value)}
-                />
-                <datalist id="gst-rates">
-                  {[0, 5, 18, 40].map((r) => (
-                    <option key={r} value={r} />
-                  ))}
-                </datalist>
-              </Field>
-              <Field label="HSN code" error={fieldErrors.hsnCode}>
-                <input
-                  className="field"
-                  inputMode="numeric"
-                  pattern="[0-9]{4,8}"
-                  placeholder="e.g. 8424"
-                  value={form.hsnCode}
-                  onChange={(e) => set('hsnCode', e.target.value)}
-                />
-              </Field>
-            </div>
-          </section>
+            </PageSection>
 
-          <section className="card space-y-4 p-5">
-            <h3 className="text-sm font-bold text-ink-900">Inventory &amp; visibility</h3>
-            <Field label="Stock quantity" error={fieldErrors.stockQty}>
-              <input
-                className="field"
-                type="number"
-                min={0}
-                value={form.stockQty}
-                onChange={(e) => set('stockQty', e.target.value)}
-              />
-            </Field>
-            <Toggle
-              label="In stock"
-              hint="Buyable in the app"
-              checked={form.inStock}
-              onChange={(v) => set('inStock', v)}
-            />
-            <Field label="Status" hint="Only Live products appear in the app. Archive retired products instead of deleting them.">
-              <select
-                className="field"
-                value={form.status}
-                onChange={(e) => set('status', e.target.value as ProductStatus)}
-              >
-                <option value="PUBLISHED">Live</option>
-                <option value="DRAFT">Draft</option>
-                <option value="ARCHIVED">Archived</option>
-              </select>
-            </Field>
-          </section>
+            <PageSection title="Specifications">
+              <SpecEditor specs={form.specs} onChange={(specs) => set('specs', specs)} />
+            </PageSection>
 
-          <section className="card space-y-3 p-5">
-            <h3 className="text-sm font-bold text-ink-900">Image</h3>
-            <ImageThumbnail src={preview} />
-            <Dropzone uploading={uploading} onFile={onFile} />
-            {uploadError && <p className="text-xs text-red-600">{uploadError}</p>}
-            {fieldErrors.imageUrl && <p className="text-xs text-red-600">{fieldErrors.imageUrl}</p>}
-            <Field
-              label="Demo video (YouTube URL)"
-              error={fieldErrors.videoUrl}
-              hint="Shown as a 'Watch video' chip on the product page."
-            >
+            <PageSection title="See it in action">
               <input
                 className="field"
                 type="url"
                 value={form.videoUrl}
                 onChange={(e) => set('videoUrl', e.target.value)}
-                placeholder="https://youtube.com/watch?v=..."
+                placeholder="YouTube URL, e.g. https://youtube.com/watch?v=..."
+                aria-label="Demo video URL"
               />
-            </Field>
-          </section>
+              {err('videoUrl')}
+            </PageSection>
+          </div>
 
-          {isAdmin && !isNew && existing && (
-            <GallerySection
-              images={existing.galleryImages}
-              error={galleryError}
-              onAdd={addGalleryImage}
-              onRemove={removeGalleryImage}
-            />
-          )}
+          <div className="grid gap-5 lg:grid-cols-2">
+            <section className="card space-y-4 p-5">
+              <div>
+                <h3 className="text-sm font-bold text-ink-900">Listing details</h3>
+                <p className="text-xs text-ink-500">Not shown on the product page.</p>
+              </div>
+              <div className="grid gap-4 sm:grid-cols-2">
+                <Field label="SKU" error={fieldErrors.sku} hint={isNew ? 'Leave blank to auto-generate' : undefined}>
+                  <input
+                    className="field font-mono"
+                    value={form.sku}
+                    onChange={(e) => set('sku', e.target.value.toUpperCase())}
+                    placeholder="IK-HAN-MIN"
+                  />
+                </Field>
+                <Field label="Brand" error={fieldErrors.brandId}>
+                  <select className="field" value={form.brandId} onChange={(e) => set('brandId', e.target.value)}>
+                    <option value="">No brand</option>
+                    {brands.map((b) => (
+                      <option key={b.id} value={b.id}>
+                        {b.name}
+                      </option>
+                    ))}
+                  </select>
+                </Field>
+                <Field label="GST %" error={fieldErrors.gstRate} hint="Included in the price.">
+                  <input
+                    className="field"
+                    type="number"
+                    min={0}
+                    max={40}
+                    step="0.01"
+                    list="gst-rates"
+                    placeholder="Not set"
+                    value={form.gstRate}
+                    onChange={(e) => set('gstRate', e.target.value)}
+                  />
+                  <datalist id="gst-rates">
+                    {[0, 5, 18, 40].map((r) => (
+                      <option key={r} value={r} />
+                    ))}
+                  </datalist>
+                </Field>
+                <Field label="HSN code" error={fieldErrors.hsnCode}>
+                  <input
+                    className="field"
+                    inputMode="numeric"
+                    pattern="[0-9]{4,8}"
+                    placeholder="e.g. 8424"
+                    value={form.hsnCode}
+                    onChange={(e) => set('hsnCode', e.target.value)}
+                  />
+                </Field>
+                {isAdmin && isNew && (
+                  <Field label="Vendor" error={fieldErrors.vendorId} required>
+                    <select
+                      className="field"
+                      value={form.vendorId}
+                      onChange={(e) => set('vendorId', e.target.value)}
+                      required
+                    >
+                      {vendors.map((v) => (
+                        <option key={v.id} value={v.id}>
+                          {v.storeName}
+                        </option>
+                      ))}
+                    </select>
+                  </Field>
+                )}
+                <Field label="Status" hint="Only Live products appear in the app.">
+                  <select
+                    className="field"
+                    value={form.status}
+                    onChange={(e) => set('status', e.target.value as ProductStatus)}
+                  >
+                    <option value="PUBLISHED">Live</option>
+                    <option value="DRAFT">Draft</option>
+                    <option value="ARCHIVED">Archived</option>
+                  </select>
+                </Field>
+              </div>
+              {isAdmin && !isNew && existing?.vendor && (
+                <p className="text-xs text-ink-300">Sold by {existing.vendor.storeName}</p>
+              )}
+            </section>
 
-          {isAdmin && !isNew && existing && (
-            <VariantsSection
-              variants={existing.variants}
-              units={UNITS}
-              error={variantError}
-              onAdd={addVariant}
-              onSave={saveVariant}
-              onDelete={deleteVariant}
-            />
-          )}
-        </div>
-      </div>
+            {isAdmin && !isNew && existing && (
+              <VariantsSection
+                variants={existing.variants}
+                units={UNITS}
+                error={variantError}
+                onAdd={addVariant}
+                onSave={saveVariant}
+                onDelete={deleteVariant}
+              />
+            )}
+          </div>
+        </>
+      )}
     </form>
+  );
+}
+
+// the app's PDP shows this many features as "highlights"
+const MAX_HIGHLIGHTS = 5;
+
+type Stock = { label: string; tone: 'success' | 'warning' | 'error' };
+
+/** Same thresholds as the app's title block. */
+function stockStatus(inStock: boolean, qty: number): Stock {
+  if (!inStock || qty <= 0) return { label: 'Out of stock', tone: 'error' };
+  if (qty <= 5) return { label: `Only ${qty} left`, tone: 'warning' };
+  return { label: 'In stock', tone: 'success' };
+}
+
+const capitalize = (s: string) => (s ? s[0].toUpperCase() + s.slice(1) : s);
+
+function StockPill({ stock, className = '' }: { stock: Stock; className?: string }) {
+  const tone = {
+    success: 'bg-brand-50 text-brand-700',
+    warning: 'bg-amber-50 text-amber-700',
+    error: 'bg-red-50 text-red-700',
+  }[stock.tone];
+  return (
+    <span className={`inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 text-xs font-semibold ${tone} ${className}`}>
+      <span className="h-1.5 w-1.5 rounded-full bg-current" />
+      {stock.label}
+    </span>
+  );
+}
+
+function FactTile({ label, children }: { label: string; children: ReactNode }) {
+  return (
+    <div className="rounded-lg bg-ink-50 px-2 py-2.5 text-center">
+      <div className="text-sm font-bold text-ink-900">{children}</div>
+      <div className="text-[11px] text-ink-500">{label}</div>
+    </div>
+  );
+}
+
+function PageSection({ title, children }: { title: string; children: ReactNode }) {
+  return (
+    <section className="space-y-3 border-t border-ink-100 px-6 py-5">
+      <h3 className="text-base font-bold text-ink-900">{title}</h3>
+      {children}
+    </section>
+  );
+}
+
+/** Read-only render of the product page from the form's current values, laid
+ * out like the editor. Empty sections are hidden, as the app hides them. */
+function ProductPreview({
+  photos,
+  categoryName,
+  name,
+  tagline,
+  price,
+  unit,
+  stock,
+  stockQty,
+  variants,
+  description,
+  features,
+  specs,
+  videoUrl,
+}: {
+  photos: string[];
+  categoryName: string;
+  name: string;
+  tagline: string;
+  price: number;
+  unit: string;
+  stock: Stock;
+  stockQty: number;
+  variants: ProductVariant[];
+  description: string;
+  features: string[];
+  specs: Spec[];
+  videoUrl: string;
+}) {
+  const [active, setActive] = useState(0);
+  const shown = photos[Math.min(active, photos.length - 1)];
+
+  return (
+    <div className="space-y-2">
+      <p className="text-xs text-ink-500">
+        How customers will see this product. The app adds delivery info, reviews and related products.
+      </p>
+      <div className="card overflow-hidden">
+        <div className="grid gap-8 p-6 lg:grid-cols-2">
+          <div className="space-y-3">
+            <div className="aspect-square overflow-hidden rounded-xl border border-ink-100 bg-ink-50">
+              {shown ? (
+                <img src={shown} alt="" className="h-full w-full object-cover" />
+              ) : (
+                <div className="flex h-full items-center justify-center text-xs text-ink-300">No photos yet</div>
+              )}
+            </div>
+            {photos.length > 1 && (
+              <div className="grid grid-cols-5 gap-2">
+                {photos.map((src, i) => (
+                  <button
+                    key={i}
+                    type="button"
+                    onClick={() => setActive(i)}
+                    className={`aspect-square overflow-hidden rounded-lg border-2 ${
+                      i === Math.min(active, photos.length - 1) ? 'border-brand-500' : 'border-transparent'
+                    }`}
+                    aria-label={`Show photo ${i + 1}`}
+                  >
+                    <img src={src} alt="" className="h-full w-full object-cover" />
+                  </button>
+                ))}
+              </div>
+            )}
+          </div>
+
+          <div className="space-y-4">
+            <div className="space-y-1.5">
+              {categoryName && (
+                <p className="text-xs font-bold tracking-wider text-brand-600 uppercase">{categoryName}</p>
+              )}
+              <h1 className="text-2xl font-extrabold tracking-tight text-ink-900">
+                {name || <span className="text-ink-300">Product name</span>}
+              </h1>
+              {tagline.trim() && <p className="text-sm text-ink-500">{tagline}</p>}
+            </div>
+            <div>
+              <div className="flex flex-wrap items-end gap-2">
+                <span className="text-3xl font-extrabold text-ink-900">{formatMoney(price)}</span>
+                <span className="pb-1 text-sm text-ink-500">/ {unit}</span>
+                <StockPill stock={stock} className="mb-1 ml-auto" />
+              </div>
+              <p className="text-xs text-ink-300">Inclusive of all taxes</p>
+            </div>
+            <div className="grid grid-cols-3 gap-2">
+              <FactTile label="Available">{stock.tone === 'error' ? 'Sold out' : stockQty > 99 ? '99+' : stockQty}</FactTile>
+              <FactTile label="Sold per">{capitalize(unit)}</FactTile>
+              <FactTile label="Dispatch">24–48h</FactTile>
+            </div>
+            {variants.length > 1 && (
+              <div className="flex flex-wrap gap-2">
+                {variants.map((v, i) => (
+                  <span
+                    key={v.id}
+                    className={`rounded-lg border px-3 py-1.5 text-sm ${
+                      i === 0 ? 'border-brand-500 bg-brand-50 font-semibold text-brand-700' : 'border-ink-100 text-ink-700'
+                    }`}
+                  >
+                    {[v.size, v.unit].filter(Boolean).join(' · ')}
+                  </span>
+                ))}
+              </div>
+            )}
+          </div>
+        </div>
+
+        {(description.trim() || features.length > 0) && (
+          <PageSection title="About this product">
+            {description.trim() && (
+              <p className="text-sm leading-relaxed whitespace-pre-line text-ink-700">{description}</p>
+            )}
+            {features.length > 0 && (
+              <ul className="space-y-1.5">
+                {features.slice(0, MAX_HIGHLIGHTS).map((f, i) => (
+                  <li key={i} className="flex items-start gap-2 text-sm text-ink-700">
+                    <IconCheck width={16} height={16} className="mt-0.5 shrink-0 text-brand-600" />
+                    {f}
+                  </li>
+                ))}
+              </ul>
+            )}
+          </PageSection>
+        )}
+
+        {specs.length > 0 && (
+          <PageSection title="Specifications">
+            <dl className="divide-y divide-ink-100 overflow-hidden rounded-lg border border-ink-100 text-sm">
+              {specs.map((s, i) => (
+                <div key={i} className="grid grid-cols-3 gap-3 px-3 py-2 odd:bg-ink-50">
+                  <dt className="text-ink-500">{s.label}</dt>
+                  <dd className="col-span-2 font-medium text-ink-900">{s.value}</dd>
+                </div>
+              ))}
+            </dl>
+          </PageSection>
+        )}
+
+        {videoUrl && (
+          <PageSection title="See it in action">
+            <a href={videoUrl} target="_blank" rel="noreferrer" className="btn-ghost inline-flex">
+              ▶ Watch video
+            </a>
+          </PageSection>
+        )}
+      </div>
+    </div>
   );
 }
 
@@ -655,81 +986,16 @@ function SpecEditor({
   );
 }
 
-/** Extra product photos beyond the primary image — the PDP gallery reads all of these. */
-function GallerySection({
-  images,
-  error,
-  onAdd,
-  onRemove,
-}: {
-  images: GalleryImage[];
-  error: string | null;
-  onAdd: (url: string) => Promise<void>;
-  onRemove: (imageId: string) => Promise<void>;
-}) {
-  const [url, setUrl] = useState('');
-  const [busy, setBusy] = useState(false);
-
-  return (
-    <section className="card space-y-4 p-5">
-      <h3 className="text-sm font-bold text-ink-900">Gallery</h3>
-      <p className="-mt-2 text-xs text-ink-500">
-        Extra angles and in-use shots for the product page's swipeable gallery.
-      </p>
-      {error && <p className="text-xs text-red-600">{error}</p>}
-      <div className="grid grid-cols-3 gap-2">
-        {images.map((img) => (
-          <div key={img.id} className="group relative aspect-square overflow-hidden rounded-lg border border-ink-100">
-            <img src={img.url} alt="" className="h-full w-full object-cover" />
-            <button
-              type="button"
-              onClick={() => onRemove(img.id)}
-              className="absolute right-1 top-1 rounded-full bg-black/60 p-1 text-white opacity-0 transition group-hover:opacity-100"
-              aria-label="Remove image"
-            >
-              <IconTrash width={14} height={14} />
-            </button>
-          </div>
-        ))}
-      </div>
-      <div className="flex gap-2">
-        <input
-          className="field"
-          type="url"
-          value={url}
-          onChange={(e) => setUrl(e.target.value)}
-          placeholder="https://..."
-        />
-        <button
-          type="button"
-          className="btn-ghost px-3"
-          disabled={busy || !url.trim()}
-          onClick={async () => {
-            setBusy(true);
-            await onAdd(url);
-            setUrl('');
-            setBusy(false);
-          }}
-        >
-          <IconPlus width={15} height={15} />
-          Add
-        </button>
-      </div>
-    </section>
-  );
-}
-
 interface VariantDraft {
   size: string;
   unit: string;
   price: string;
   stockQty: string;
-  /** '' = keeps its own stock; else the variant this one is a pack of */
-  packOfId: string;
-  unitsPerPack: string;
 }
 
-/** Size/pack options beyond the primary variant created with the product. */
+/** Size options beyond the primary variant created with the product. Each keeps
+ * its own stock — the backend also supports packs (stock drawn from another
+ * variant), but that's not offered here to keep this simple. */
 function VariantsSection({
   variants,
   units,
@@ -745,22 +1011,17 @@ function VariantsSection({
   onSave: (variantId: string, patch: Partial<ProductVariant>) => Promise<void>;
   onDelete: (variantId: string) => Promise<void>;
 }) {
-  const empty: VariantDraft = { size: '', unit: units[0] ?? 'piece', price: '', stockQty: '0', packOfId: '', unitsPerPack: '' };
+  const empty: VariantDraft = { size: '', unit: units[0] ?? 'piece', price: '', stockQty: '0' };
   const [draft, setDraft] = useState<VariantDraft>(empty);
   const [busy, setBusy] = useState(false);
-  // a pack draws on a variant with its own stock — never on another pack
-  const packable = variants.filter((v) => !v.packOf);
-  const label = (v: ProductVariant) => [v.size, v.unit, v.sku].filter(Boolean).join(' · ');
-  const draftValid =
-    !!draft.price && (!draft.packOfId || (Number.isInteger(Number(draft.unitsPerPack)) && Number(draft.unitsPerPack) >= 2));
+  const draftValid = !!draft.price && Number.isInteger(Number(draft.stockQty)) && Number(draft.stockQty) >= 0;
 
   return (
     <section className="card space-y-4 p-5">
       <h3 className="text-sm font-bold text-ink-900">Variants</h3>
       <p className="-mt-2 text-xs text-ink-500">
-        Size/pack options the app shows as a selector. The first variant is the default shown
-        everywhere else and can't be deleted. A pack (a dozen, a carton) has its own price and
-        takes its units from another variant's stock.
+        Options the app shows as a selector, each with its own price and stock. The first is the
+        default shown everywhere else and can't be deleted.
       </p>
       {error && <p className="text-xs text-red-600">{error}</p>}
       <div className="space-y-2">
@@ -769,100 +1030,78 @@ function VariantsSection({
             key={v.id}
             variant={v}
             units={units}
-            deletable={i > 0}
+            isDefault={i === 0}
             onSave={(patch) => onSave(v.id, patch)}
             onDelete={() => onDelete(v.id)}
           />
         ))}
       </div>
-      <div className="flex flex-wrap items-end gap-2 border-t border-ink-100 pt-3">
-        <div className="w-28">
-          <label className="label">Size/label</label>
-          <input
-            className="field"
-            value={draft.size}
-            onChange={(e) => setDraft((d) => ({ ...d, size: e.target.value }))}
-            placeholder="Pack of 5"
-          />
-        </div>
-        <div className="w-24">
-          <label className="label">Unit</label>
-          <select
-            className="field"
-            value={draft.unit}
-            onChange={(e) => setDraft((d) => ({ ...d, unit: e.target.value }))}
-          >
-            {units.map((u) => (
-              <option key={u} value={u}>
-                {u}
-              </option>
-            ))}
-          </select>
-        </div>
-        <div className="w-24">
-          <label className="label">Price</label>
-          <input
-            className="field"
-            type="number"
-            min={0}
-            value={draft.price}
-            onChange={(e) => setDraft((d) => ({ ...d, price: e.target.value }))}
-          />
-        </div>
-        <div className="w-44">
-          <label className="label">Stock from</label>
-          <select
-            className="field"
-            value={draft.packOfId}
-            onChange={(e) => setDraft((d) => ({ ...d, packOfId: e.target.value }))}
-          >
-            <option value="">Its own stock</option>
-            {packable.map((v) => (
-              <option key={v.id} value={v.id}>
-                Pack of {label(v)}
-              </option>
-            ))}
-          </select>
-        </div>
-        {draft.packOfId ? (
-          <div className="w-24">
-            <label className="label">Units/pack</label>
+      <div className="space-y-3 border-t border-ink-100 pt-4">
+        <h4 className="text-xs font-bold text-ink-900">Add a variant</h4>
+        <div className="grid grid-cols-2 gap-3">
+          <div>
+            <label className="label">Size / label</label>
             <input
               className="field"
-              type="number"
-              min={2}
-              step={1}
-              value={draft.unitsPerPack}
-              onChange={(e) => setDraft((d) => ({ ...d, unitsPerPack: e.target.value }))}
-              placeholder="12"
+              value={draft.size}
+              onChange={(e) => setDraft((d) => ({ ...d, size: e.target.value }))}
+              placeholder="e.g. 16mm"
             />
           </div>
-        ) : (
-          <div className="w-24">
-            <label className="label">Stock</label>
+          <div>
+            <label className="label">Unit</label>
+            <select
+              className="field"
+              value={draft.unit}
+              onChange={(e) => setDraft((d) => ({ ...d, unit: e.target.value }))}
+            >
+              {units.map((u) => (
+                <option key={u} value={u}>
+                  {u}
+                </option>
+              ))}
+            </select>
+          </div>
+          <div>
+            <label className="label">Price (₹)</label>
             <input
               className="field"
               type="number"
               min={0}
+              value={draft.price}
+              onChange={(e) => setDraft((d) => ({ ...d, price: e.target.value }))}
+              placeholder="0"
+            />
+          </div>
+          <div>
+            <label className="label">Stock (units)</label>
+            <input
+              className="field"
+              type="number"
+              min={0}
+              step={1}
               value={draft.stockQty}
               onChange={(e) => setDraft((d) => ({ ...d, stockQty: e.target.value }))}
             />
           </div>
-        )}
-        <button
-          type="button"
-          className="btn-ghost px-3"
-          disabled={busy || !draftValid}
-          onClick={async () => {
-            setBusy(true);
-            await onAdd(draft);
-            setDraft(empty);
-            setBusy(false);
-          }}
-        >
-          <IconPlus width={15} height={15} />
-          Add variant
-        </button>
+          <div className="flex items-end">
+            <button
+              type="button"
+              className="btn-ghost w-full justify-center"
+              disabled={busy || !draftValid}
+              onClick={async () => {
+                setBusy(true);
+                await onAdd(draft);
+                setDraft(empty);
+                setBusy(false);
+              }}
+            >
+              <IconPlus width={15} height={15} />
+              Add variant
+            </button>
+          </div>
+        </div>
+        <p className="text-[11px] text-ink-300">SKU is generated automatically.</p>
       </div>
     </section>
   );
@@ -871,13 +1110,14 @@ function VariantsSection({
 function VariantRow({
   variant,
   units,
-  deletable,
+  isDefault,
   onSave,
   onDelete,
 }: {
   variant: ProductVariant;
   units: string[];
-  deletable: boolean;
+  /** the first variant: mirrors the page's price/stock and can't be deleted */
+  isDefault: boolean;
   onSave: (patch: Partial<ProductVariant>) => Promise<void>;
   onDelete: () => Promise<void>;
 }) {
@@ -894,69 +1134,102 @@ function VariantRow({
     stockQty !== String(variant.stockQty);
 
   return (
-    <div className="flex flex-wrap items-end gap-2 rounded-lg bg-ink-50 p-2">
-      <div className="w-28">
-        <input className="field" value={size} onChange={(e) => setSize(e.target.value)} placeholder="Size/label" />
+    <div className="space-y-3 rounded-lg border border-ink-100 bg-ink-50 p-3">
+      <div className="flex items-center gap-2">
+        <span className="text-[11px] text-ink-500">SKU</span>
+        <span className="font-mono text-xs font-semibold text-ink-900">{variant.sku}</span>
+        {isDefault && (
+          <span className="rounded-full bg-brand-50 px-2 py-0.5 text-[11px] font-semibold text-brand-700">
+            Default
+          </span>
+        )}
+        {variant.packOf && (
+          <span className="rounded-full bg-amber-50 px-2 py-0.5 text-[11px] font-semibold text-amber-700">
+            Pack
+          </span>
+        )}
+        {!isDefault && (
+          <button
+            type="button"
+            className="ml-auto rounded-md p-1 text-ink-500 transition hover:bg-white hover:text-red-600"
+            disabled={busy}
+            onClick={async () => {
+              setBusy(true);
+              await onDelete();
+              setBusy(false);
+            }}
+            aria-label="Delete variant"
+          >
+            <IconTrash width={15} height={15} />
+          </button>
+        )}
       </div>
-      <div className="w-24">
-        <select className="field" value={unit} onChange={(e) => setUnit(e.target.value)}>
-          {units.map((u) => (
-            <option key={u} value={u}>
-              {u}
-            </option>
-          ))}
-        </select>
-      </div>
-      <div className="w-24">
-        <input className="field" type="number" min={0} value={price} onChange={(e) => setPrice(e.target.value)} />
-      </div>
-      {variant.packOf ? (
-        // a pack's stock is the base variant's — it can't be set here
-        <p className="w-44 pb-2 text-xs text-ink-500" title={`${variant.available} pack(s) can be filled now`}>
-          {variant.unitsPerPack} × {variant.packOf.unit} · {variant.available} available
-        </p>
-      ) : (
-        <div className="w-24">
-          <input
-            className="field"
-            type="number"
-            min={0}
-            value={stockQty}
-            onChange={(e) => setStockQty(e.target.value)}
-          />
-        </div>
+      {isDefault && (
+        <p className="-mt-1 text-[11px] text-ink-300">Same price and stock as the product page above.</p>
       )}
-      <button
-        type="button"
-        className="btn-ghost px-3"
-        disabled={!dirty || busy}
-        onClick={async () => {
-          setBusy(true);
-          await onSave({
-            size: size.trim() || undefined,
-            unit,
-            price: Number(price),
-            ...(variant.packOf ? {} : { stockQty: Number(stockQty) }),
-          });
-          setBusy(false);
-        }}
-      >
-        Save
-      </button>
-      {deletable && (
-        <button
-          type="button"
-          className="btn-ghost px-3"
-          disabled={busy}
-          onClick={async () => {
-            setBusy(true);
-            await onDelete();
-            setBusy(false);
-          }}
-          aria-label="Delete variant"
-        >
-          <IconTrash width={16} height={16} />
-        </button>
+      <div className="grid grid-cols-2 gap-3">
+        <div>
+          <label className="label">Size / label</label>
+          <input className="field" value={size} onChange={(e) => setSize(e.target.value)} placeholder="e.g. 16mm" />
+        </div>
+        <div>
+          <label className="label">Unit</label>
+          <select className="field" value={unit} onChange={(e) => setUnit(e.target.value)}>
+            {units.map((u) => (
+              <option key={u} value={u}>
+                {u}
+              </option>
+            ))}
+          </select>
+        </div>
+        <div>
+          <label className="label">Price (₹)</label>
+          <input className="field" type="number" min={0} value={price} onChange={(e) => setPrice(e.target.value)} />
+        </div>
+        {variant.packOf ? (
+          // a pack's stock is the base variant's — it can't be set here
+          <div>
+            <span className="label">Stock</span>
+            <p className="py-2 text-sm text-ink-700">
+              {variant.available} packs available
+              <span className="block text-[11px] text-ink-300">
+                {variant.unitsPerPack} {variant.packOf.unit} each, from another variant's stock
+              </span>
+            </p>
+          </div>
+        ) : (
+          <div>
+            <label className="label">Stock (units)</label>
+            <input
+              className="field"
+              type="number"
+              min={0}
+              value={stockQty}
+              onChange={(e) => setStockQty(e.target.value)}
+            />
+          </div>
+        )}
+      </div>
+      {dirty && (
+        <div className="flex justify-end">
+          <button
+            type="button"
+            className="btn-primary"
+            disabled={busy}
+            onClick={async () => {
+              setBusy(true);
+              await onSave({
+                size: size.trim() || undefined,
+                unit,
+                price: Number(price),
+                ...(variant.packOf ? {} : { stockQty: Number(stockQty) }),
+              });
+              setBusy(false);
+            }}
+          >
+            {busy ? 'Saving...' : 'Save variant'}
+          </button>
+        </div>
       )}
     </div>
   );

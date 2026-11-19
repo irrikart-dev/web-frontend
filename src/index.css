@@ -57,12 +57,40 @@
   transition-duration: 150ms;
 }
 
+/*
+ * One chevron for every native <select>, sized in em so it scales with the
+ * control's font. Callers only need right padding to clear it.
+ */
+@layer base {
+  select {
+    @apply cursor-pointer appearance-none bg-no-repeat;
+    background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 20 20' fill='none' stroke='%236b7280' stroke-width='1.5'%3E%3Cpath d='M6 8l4 4 4-4' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E");
+    background-position: right 0.75em center;
+    background-size: 1.15em;
+  }
+}
+
 @layer components {
   .field {
     @apply w-full rounded-lg border border-ink-100 bg-white px-3 py-2 text-sm
            outline-none transition placeholder:text-ink-300
            focus:border-brand-500 focus:ring-2 focus:ring-brand-500/20
            disabled:cursor-not-allowed disabled:bg-ink-50;
+  }
+  /* .field's px-3 would otherwise clip text under the chevron. */
+  select.field {
+    @apply pr-9;
+  }
+  /* Edit-in-place input: reads as page text until hovered/focused. -mx-2 keeps
+   * its text aligned with surrounding copy despite the padding. */
+  .inline-field {
+    @apply -mx-2 block w-[calc(100%+1rem)] rounded-md border border-transparent bg-transparent px-2 py-1
+           outline-none transition placeholder:text-ink-300 placeholder:font-normal
+           hover:border-ink-100 hover:bg-ink-50 focus:border-brand-500 focus:bg-white
+           focus:ring-2 focus:ring-brand-500/20;
+  }
+  select.inline-field {
+    @apply w-auto pr-7;
   }
   .label {
     @apply mb-1.5 block text-xs font-semibold tracking-wide text-ink-700 uppercase;

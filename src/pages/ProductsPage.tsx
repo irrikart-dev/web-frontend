@@ -3,6 +3,7 @@ import { Link } from 'react-router-dom';
 
 import { IconEdit, IconPlus, IconSearch, IconTrash } from '../components/icons';
 import { api, imageSrc } from '../lib/api';
+import { ProductImportModal } from '../components/ProductImportModal';
 import { useAuth } from '../lib/auth';
 import { getBrands } from '../lib/brands';
 import { getCategories, inCategory } from '../lib/categories';
@@ -34,6 +35,7 @@ export function ProductsPage() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [toast, setToast] = useState<string | null>(null);
+  const [importing, setImporting] = useState(false);
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -171,6 +173,11 @@ export function ProductsPage() {
             </option>
           ))}
         </select>
+        {isAdmin && (
+          <button type="button" className="btn-ghost" onClick={() => setImporting(true)}>
+            Import from Excel
+          </button>
+        )}
         <Link to="/products/new" className="btn-primary">
           <IconPlus width={16} height={16} />
           Add product
@@ -187,6 +194,17 @@ export function ProductsPage() {
         />
       )}
 
+      {importing && (
+        <ProductImportModal
+          categories={categories}
+          brands={brands}
+          onClose={() => setImporting(false)}
+          onImported={(n) => {
+            flash(`${n} product${n === 1 ? '' : 's'} imported`);
+            void load();
+          }}
+        />
+      )}
       {toast && (
         <p className="rounded-lg border border-ink-100 bg-white px-4 py-2.5 text-sm text-ink-700 shadow-sm">
           {toast}
@@ -330,7 +348,7 @@ function ProductRow({
         {product.stockQty > 0 ? (
           <span className="text-ink-700">{product.stockQty}</span>
         ) : (
-          <span className="rounded bg-red-50 px-2 py-0.5 text-xs font-semibold text-red-600">
+          <span className="rounded bg-red-50 px-2 py-0.5 text-xs font-semibold text-red-600 text-nowrap">
             Out of stock
           </span>
         )}
@@ -339,7 +357,7 @@ function ProductRow({
         <select
           value={product.status}
           onChange={(e) => onStatus(product, e.target.value as ProductStatus)}
-          className={`cursor-pointer rounded-full border-0 px-2.5 py-1 text-xs font-semibold ${STATUS_STYLE[product.status]}`}
+          className={`rounded-full border-0 py-1 pr-7 pl-2.5 text-xs font-semibold ${STATUS_STYLE[product.status]}`}
           title="Only Live products appear in the app"
         >
           {(Object.keys(STATUS_LABEL) as ProductStatus[]).map((s) => (

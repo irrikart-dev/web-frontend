@@ -24,6 +24,15 @@ export class ApiError extends Error {
   ) {
     super(message);
   }
+
+  /** The message plus each field's reason, for places that show one error line
+   * rather than per-input errors — e.g. "Validation failed (stock qty: Expected integer, received float)". */
+  get fullMessage() {
+    const fields = Object.entries(this.details?.fieldErrors ?? {}).map(
+      ([k, v]) => `${k.replace(/([A-Z])/g, ' $1').toLowerCase()}: ${v?.[0] ?? 'invalid'}`,
+    );
+    return fields.length ? `${this.message} (${fields.join('; ')})` : this.message;
+  }
 }
 
 /** Fired when the API rejects our token, so the app can bounce to the login page. */
