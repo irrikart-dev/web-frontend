@@ -62,7 +62,7 @@ export function BrandsPage() {
   }
 
   return (
-    <div className="max-w-3xl space-y-5">
+    <div className="space-y-5">
       <form onSubmit={add} className="flex gap-3">
         <input
           className="field"
