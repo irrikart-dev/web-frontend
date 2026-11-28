@@ -4,7 +4,7 @@ import { Link, useNavigate, useParams } from 'react-router-dom';
 import { IconCheck, IconImage, IconPlus, IconTrash } from '../components/icons';
 import { Dropzone } from '../components/Dropzone';
 import { Field, ListEditor, Toggle } from '../components/form';
-import { ApiError, api, imageSrc, resolveAssetUrl, uploadImage } from '../lib/api';
+import { ApiError, api, imageSrc, resolveAssetUrl, uploadImage, uploadPdf } from '../lib/api';
 import { useAuth } from '../lib/auth';
 import { getBrands } from '../lib/brands';
 import { getCategories } from '../lib/categories';
@@ -40,6 +40,8 @@ interface FormState {
   stockQty: string;
   imageUrl: string;
   videoUrl: string;
+  /** stored manual PDF; '' = none */
+  manualUrl: string;
   features: string[];
   specs: Spec[];
   inStock: boolean;
@@ -61,6 +63,7 @@ const EMPTY: FormState = {
   stockQty: '0',
   imageUrl: '',
   videoUrl: '',
+  manualUrl: '',
   features: [],
   specs: [],
   inStock: true,
@@ -72,6 +75,9 @@ const UNITS = PRODUCT_UNITS;
 
 // matches galleryUrls' max(10) in the backend's create schema
 const MAX_GALLERY = 10;
+
+// matches MAX_MANUAL_BYTES in the backend's catalog service
+const MAX_MANUAL_BYTES = 10 * 1024 * 1024;
 
 /** Add and edit share one screen — the only difference is the request verb. Also
  * shared between the admin's Product Catalog and a vendor's My Products, just against
@@ -101,6 +107,18 @@ export function ProductFormPage() {
   // The file is uploaded once, on submit, so re-picking never orphans images.
   const [imageFile, setImageFile] = useState<File | null>(null);
   const [imagePreview, setImagePreview] = useState<string | null>(null);
+  // same deal for the manual PDF: picked locally, uploaded on submit, replaces the old one
+  const [manualFile, setManualFile] = useState<File | null>(null);
+  const [manualError, setManualError] = useState<string | null>(null);
+
+  function onManualFile(file: File | undefined) {
+    if (!file) return;
+    // `accept` only filters the browse dialog, so the type is checked here too
+    if (file.type !== 'application/pdf') return setManualError('Only PDF files can be uploaded.');
+    if (file.size > MAX_MANUAL_BYTES) return setManualError('PDF is too large (max 10MB).');
+    setManualError(null);
+    setManualFile(file);
+  }
 
   function onFile(file: File) {
     setUploadError(null);
@@ -164,6 +182,7 @@ export function ProductFormPage() {
           stockQty: String(p.stockQty),
           imageUrl: p.imageUrl ?? '',
           videoUrl: p.videoUrl ?? '',
+          manualUrl: p.manualUrl ?? '',
           features: p.features,
           specs: p.specs,
           inStock: p.inStock,
@@ -292,13 +311,17 @@ export function ProductFormPage() {
 
     let imageUrl = form.imageUrl.trim() || null;
     let galleryUrls: string[] = [];
-    if (imageFile || galleryFiles.length) {
+    let manualUrl = form.manualUrl || null;
+    if (imageFile || galleryFiles.length || manualFile) {
       setUploading(true);
       try {
         if (imageFile) imageUrl = await uploadImage(imageFile, base);
         galleryUrls = await Promise.all(galleryFiles.map((g) => uploadImage(g.file, base)));
+        if (manualFile) manualUrl = await uploadPdf(manualFile, base);
       } catch (err) {
-        setUploadError(err instanceof ApiError ? err.message : 'Upload failed.');
+        const message = err instanceof ApiError ? err.message : 'Upload failed.';
+        if (manualFile) setManualError(message);
+        setUploadError(message);
         setSaving(false);
         return;
       } finally {
@@ -327,6 +350,7 @@ export function ProductFormPage() {
       // only ever non-empty on create; afterwards the gallery saves on its own
       ...(galleryUrls.length ? { galleryUrls } : {}),
       videoUrl: form.videoUrl.trim() || null,
+      manualUrl,
       features: form.features.map((f) => f.trim()).filter(Boolean),
       specs: form.specs.filter((s) => s.label.trim() && s.value.trim()),
       inStock: form.inStock,
@@ -635,6 +659,53 @@ export function ProductFormPage() {
                 aria-label="Demo video URL"
               />
               {err('videoUrl')}
+            </PageSection>
+
+            <PageSection title="Upload Document">
+              <div className="flex flex-wrap items-center gap-2">
+                {manualFile ? (
+                  <span className="text-sm text-ink-700">
+                    {manualFile.name} <span className="text-ink-300">(uploads when you save)</span>
+                  </span>
+                ) : form.manualUrl ? (
+                  <a
+                    href={resolveAssetUrl(form.manualUrl) ?? undefined}
+                    target="_blank"
+                    rel="noreferrer"
+                    className="text-sm font-semibold text-brand-700 hover:underline"
+                  >
+                    View current PDF
+                  </a>
+                ) : (
+                  <span className="text-sm text-ink-300">No PDF yet</span>
+                )}
+                <label className="btn-ghost cursor-pointer">
+                  <IconPlus width={15} height={15} />
+                  {manualFile || form.manualUrl ? 'Replace PDF' : 'Upload PDF'}
+                  <input
+                    type="file"
+                    accept="application/pdf"
+                    className="hidden"
+                    onChange={(e) => {
+                      onManualFile(e.target.files?.[0]);
+                      e.target.value = '';
+                    }}
+                  />
+                </label>
+                {(manualFile || form.manualUrl) && (
+                  <button
+                    type="button"
+                    className="btn-ghost px-3"
+                    onClick={() => (manualFile ? setManualFile(null) : set('manualUrl', ''))}
+                    aria-label="Remove PDF"
+                  >
+                    <IconTrash width={16} height={16} />
+                  </button>
+                )}
+              </div>
+              <p className="text-[11px] text-ink-300">One PDF, up to 10MB. A new upload replaces the current one.</p>
+              {manualError && <p className="text-xs text-red-600">{manualError}</p>}
+              {err('manualUrl')}
             </PageSection>
           </div>
 

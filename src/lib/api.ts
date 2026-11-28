@@ -99,6 +99,22 @@ export async function uploadImage(file: File, base: '/admin' | '/vendor' = '/adm
   return (body as { data: { url: string } }).data.url;
 }
 
+/** Uploads a product manual straight to storage via a signed URL (the API's host caps
+ * request bodies at 4.5MB) and returns its public URL. The backend checks it's a PDF
+ * of up to 10MB when the product is saved. */
+export async function uploadPdf(file: File, base: '/admin' | '/vendor' = '/admin'): Promise<string> {
+  const { data } = await api<{ data: { uploadUrl: string; url: string } }>(`${base}/uploads/pdf`, {
+    method: 'POST',
+  });
+  const res = await fetch(data.uploadUrl, {
+    method: 'PUT',
+    headers: { 'content-type': 'application/pdf', 'x-upsert': 'false' },
+    body: file,
+  });
+  if (!res.ok) throw new ApiError(res.status, 'PDF upload failed');
+  return data.url;
+}
+
 /** Resolves an API-relative asset path (or an already-absolute URL) to something an `<img>` can load. */
 export function resolveAssetUrl(url: string | null | undefined): string | null {
   if (!url) return null;

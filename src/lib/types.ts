@@ -43,6 +43,8 @@ export interface Product {
   images: string[];
   galleryImages: GalleryImage[];
   videoUrl: string | null;
+  /** spec sheet / manual PDF */
+  manualUrl: string | null;
   /** GST % included in the price; null = not set. */
   gstRate: number | null;
   hsnCode: string | null;
