@@ -34,7 +34,7 @@ export function ProductsPage() {
   const [selected, setSelected] = useState<Set<string>>(new Set());
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
-  const [toast, setToast] = useState<string | null>(null);
+  const [toast, setToast] = useState<{ msg: string; error: boolean } | null>(null);
   const [importing, setImporting] = useState(false);
 
   const load = useCallback(async () => {
@@ -61,9 +61,9 @@ export function ProductsPage() {
     void load();
   }, [load]);
 
-  const flash = useCallback((msg: string) => {
-    setToast(msg);
-    setTimeout(() => setToast(null), 2500);
+  const flash = useCallback((msg: string, error = false) => {
+    setToast({ msg, error });
+    setTimeout(() => setToast(null), error ? 5000 : 2500);
   }, []);
 
   /** Replaces one row in place so the table does not flash on a small edit. */
@@ -96,7 +96,7 @@ export function ProductsPage() {
       });
       patchRow(res.data);
     } catch (e) {
-      flash((e as Error).message);
+      flash((e as Error).message, true);
     }
   }
 
@@ -109,7 +109,7 @@ export function ProductsPage() {
       flash(`Updated ${res.data.updated} products`);
       await load();
     } catch (e) {
-      flash((e as Error).message);
+      flash((e as Error).message, true);
     }
   }
 
@@ -133,7 +133,7 @@ export function ProductsPage() {
       setProducts((rows) => rows.filter((r) => r.id !== product.id));
       flash(`Deleted ${product.name}`);
     } catch (e) {
-      flash((e as Error).message);
+      flash((e as Error).message, true);
     }
   }
 
@@ -206,8 +206,13 @@ export function ProductsPage() {
         />
       )}
       {toast && (
-        <p className="rounded-lg border border-ink-100 bg-white px-4 py-2.5 text-sm text-ink-700 shadow-sm">
-          {toast}
+        <p
+          role={toast.error ? 'alert' : 'status'}
+          className={`fixed right-6 bottom-6 z-50 max-w-sm rounded-lg border px-4 py-2.5 text-sm shadow-lg ${
+            toast.error ? 'border-red-200 bg-red-50 text-red-700' : 'border-ink-100 bg-white text-ink-700'
+          }`}
+        >
+          {toast.msg}
         </p>
       )}
       {error && (
