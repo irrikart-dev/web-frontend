@@ -709,13 +709,13 @@ export function ProductFormPage() {
             </PageSection>
           </div>
 
-          <div className="grid gap-5 lg:grid-cols-2">
+          <div className="space-y-5">
             <section className="card space-y-4 p-5">
               <div>
                 <h3 className="text-sm font-bold text-ink-900">Listing details</h3>
                 <p className="text-xs text-ink-500">Not shown on the product page.</p>
               </div>
-              <div className="grid gap-4 sm:grid-cols-2">
+              <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
                 <Field label="SKU" error={fieldErrors.sku} hint={isNew ? 'Leave blank to auto-generate' : undefined}>
                   <input
                     className="field font-mono"
@@ -1089,92 +1089,116 @@ function VariantsSection({
 
   return (
     <section className="card space-y-4 p-5">
-      <h3 className="text-sm font-bold text-ink-900">Variants</h3>
-      <p className="-mt-2 text-xs text-ink-500">
-        Options the app shows as a selector, each with its own price and stock. The first is the
-        default shown everywhere else and can't be deleted.
-      </p>
-      {error && <p className="text-xs text-red-600">{error}</p>}
-      <div className="space-y-2">
-        {variants.map((v, i) => (
-          <VariantRow
-            key={v.id}
-            variant={v}
-            units={units}
-            isDefault={i === 0}
-            onSave={(patch) => onSave(v.id, patch)}
-            onDelete={() => onDelete(v.id)}
-          />
-        ))}
+      <div>
+        <h3 className="text-sm font-bold text-ink-900">
+          Variants <span className="font-normal text-ink-300">({variants.length})</span>
+        </h3>
+        <p className="text-xs text-ink-500">
+          Options the app shows as a selector, each with its own price and stock. The first is the
+          default shown everywhere else and can't be deleted.
+        </p>
       </div>
-      <div className="space-y-3 border-t border-ink-100 pt-4">
-        <h4 className="text-xs font-bold text-ink-900">Add a variant</h4>
-        <div className="grid grid-cols-2 gap-3">
-          <div>
-            <label className="label">Size / label</label>
-            <input
-              className="field"
-              value={draft.size}
-              onChange={(e) => setDraft((d) => ({ ...d, size: e.target.value }))}
-              placeholder="e.g. 16mm"
+      {error && <p className="text-xs text-red-600">{error}</p>}
+
+      <div className="overflow-hidden rounded-lg border border-ink-100">
+        <div className={`${VARIANT_COLS} hidden bg-ink-50 px-4 py-2 text-[11px] font-semibold uppercase tracking-wide text-ink-500 md:grid`}>
+          <span>SKU</span>
+          <span>Size / label</span>
+          <span>Unit</span>
+          <span>Price (₹)</span>
+          <span>Stock</span>
+          <span />
+        </div>
+        <div className="divide-y divide-ink-100">
+          {variants.map((v, i) => (
+            <VariantRow
+              key={v.id}
+              variant={v}
+              units={units}
+              isDefault={i === 0}
+              onSave={(patch) => onSave(v.id, patch)}
+              onDelete={() => onDelete(v.id)}
             />
-          </div>
-          <div>
-            <label className="label">Unit</label>
-            <select
-              className="field"
-              value={draft.unit}
-              onChange={(e) => setDraft((d) => ({ ...d, unit: e.target.value }))}
-            >
-              {units.map((u) => (
-                <option key={u} value={u}>
-                  {u}
-                </option>
-              ))}
-            </select>
-          </div>
-          <div>
-            <label className="label">Price (₹)</label>
-            <input
-              className="field"
-              type="number"
-              min={0}
-              value={draft.price}
-              onChange={(e) => setDraft((d) => ({ ...d, price: e.target.value }))}
-              placeholder="0"
-            />
-          </div>
-          <div>
-            <label className="label">Stock (units)</label>
-            <input
-              className="field"
-              type="number"
-              min={0}
-              step={1}
-              value={draft.stockQty}
-              onChange={(e) => setDraft((d) => ({ ...d, stockQty: e.target.value }))}
-            />
-          </div>
-          <div className="flex items-end">
-            <button
-              type="button"
-              className="btn-ghost w-full justify-center"
-              disabled={busy || !draftValid}
-              onClick={async () => {
-                setBusy(true);
-                await onAdd(draft);
-                setDraft(empty);
-                setBusy(false);
-              }}
-            >
-              <IconPlus width={15} height={15} />
-              Add variant
-            </button>
+          ))}
+
+          {/* add row: same columns as the variants above */}
+          <div className={`${VARIANT_COLS} bg-ink-50/60 px-4 py-3`}>
+            <div className="col-span-2 md:col-span-1">
+              <span className="text-xs font-semibold text-ink-700">New variant</span>
+              <span className="block text-[11px] text-ink-300">SKU generated automatically</span>
+            </div>
+            <CellInput label="Size / label">
+              <input
+                className="field"
+                value={draft.size}
+                onChange={(e) => setDraft((d) => ({ ...d, size: e.target.value }))}
+                placeholder="e.g. 16mm"
+              />
+            </CellInput>
+            <CellInput label="Unit">
+              <select className="field" value={draft.unit} onChange={(e) => setDraft((d) => ({ ...d, unit: e.target.value }))}>
+                {units.map((u) => (
+                  <option key={u} value={u}>
+                    {u}
+                  </option>
+                ))}
+              </select>
+            </CellInput>
+            <CellInput label="Price (₹)">
+              <input
+                className="field"
+                type="number"
+                min={0}
+                value={draft.price}
+                onChange={(e) => setDraft((d) => ({ ...d, price: e.target.value }))}
+                placeholder="0"
+              />
+            </CellInput>
+            <CellInput label="Stock">
+              <input
+                className="field"
+                type="number"
+                min={0}
+                step={1}
+                value={draft.stockQty}
+                onChange={(e) => setDraft((d) => ({ ...d, stockQty: e.target.value }))}
+              />
+            </CellInput>
+            <div className="col-span-2 flex justify-end md:col-span-1">
+              <button
+                type="button"
+                className="btn-primary w-full justify-center md:w-auto"
+                disabled={busy || !draftValid}
+                onClick={async () => {
+                  setBusy(true);
+                  await onAdd(draft);
+                  setDraft(empty);
+                  setBusy(false);
+                }}
+              >
+                <IconPlus width={15} height={15} />
+                Add
+              </button>
+            </div>
           </div>
         </div>
-        <p className="text-[11px] text-ink-300">SKU is generated automatically.</p>
       </div>
     </section>
+  );
+}
+
+/** One column template for the header, every variant row and the add row, so they line up.
+ * Below md each row stacks into two columns with its own labels. */
+const VARIANT_COLS =
+  'grid grid-cols-2 gap-3 md:grid-cols-[minmax(0,1.5fr)_minmax(0,1.6fr)_minmax(0,1fr)_minmax(0,1fr)_minmax(0,1fr)_8.5rem] md:items-center';
+
+/** A table cell: its label only shows on small screens, where there's no header row. */
+function CellInput({ label, children }: { label: string; children: ReactNode }) {
+  return (
+    <label className="block">
+      <span className="label md:sr-only">{label}</span>
+      {children}
+    </label>
   );
 }
 
@@ -1205,87 +1229,48 @@ function VariantRow({
     stockQty !== String(variant.stockQty);
 
   return (
-    <div className="space-y-3 rounded-lg border border-ink-100 bg-ink-50 p-3">
-      <div className="flex items-center gap-2">
-        <span className="text-[11px] text-ink-500">SKU</span>
-        <span className="font-mono text-xs font-semibold text-ink-900">{variant.sku}</span>
-        {isDefault && (
-          <span className="rounded-full bg-brand-50 px-2 py-0.5 text-[11px] font-semibold text-brand-700">
-            Default
-          </span>
-        )}
+    <div className={`${VARIANT_COLS} px-4 py-3 transition hover:bg-ink-50/50`}>
+      <div className="col-span-2 min-w-0 md:col-span-1">
+        <p className="truncate font-mono text-xs font-semibold text-ink-900" title={variant.sku}>
+          {variant.sku}
+        </p>
         {variant.packOf && (
-          <span className="rounded-full bg-amber-50 px-2 py-0.5 text-[11px] font-semibold text-amber-700">
+          <span className="mt-1 inline-block rounded-full bg-amber-50 px-2 py-0.5 text-[10px] font-semibold text-amber-700">
             Pack
           </span>
         )}
-        {!isDefault && (
-          <button
-            type="button"
-            className="ml-auto rounded-md p-1 text-ink-500 transition hover:bg-white hover:text-red-600"
-            disabled={busy}
-            onClick={async () => {
-              setBusy(true);
-              await onDelete();
-              setBusy(false);
-            }}
-            aria-label="Delete variant"
-          >
-            <IconTrash width={15} height={15} />
-          </button>
-        )}
       </div>
-      {isDefault && (
-        <p className="-mt-1 text-[11px] text-ink-300">Same price and stock as the product page above.</p>
+      <CellInput label="Size / label">
+        <input className="field" value={size} onChange={(e) => setSize(e.target.value)} placeholder="e.g. 16mm" />
+      </CellInput>
+      <CellInput label="Unit">
+        <select className="field" value={unit} onChange={(e) => setUnit(e.target.value)}>
+          {units.map((u) => (
+            <option key={u} value={u}>
+              {u}
+            </option>
+          ))}
+        </select>
+      </CellInput>
+      <CellInput label="Price (₹)">
+        <input className="field" type="number" min={0} value={price} onChange={(e) => setPrice(e.target.value)} />
+      </CellInput>
+      {variant.packOf ? (
+        // a pack's stock is the base variant's — it can't be set here
+        <div className="text-sm text-ink-700" title={`${variant.unitsPerPack} ${variant.packOf.unit} each, from another variant's stock`}>
+          <span className="label md:sr-only">Stock</span>
+          {variant.available} packs
+        </div>
+      ) : (
+        <CellInput label="Stock">
+          <input className="field" type="number" min={0} value={stockQty} onChange={(e) => setStockQty(e.target.value)} />
+        </CellInput>
       )}
-      <div className="grid grid-cols-2 gap-3">
-        <div>
-          <label className="label">Size / label</label>
-          <input className="field" value={size} onChange={(e) => setSize(e.target.value)} placeholder="e.g. 16mm" />
-        </div>
-        <div>
-          <label className="label">Unit</label>
-          <select className="field" value={unit} onChange={(e) => setUnit(e.target.value)}>
-            {units.map((u) => (
-              <option key={u} value={u}>
-                {u}
-              </option>
-            ))}
-          </select>
-        </div>
-        <div>
-          <label className="label">Price (₹)</label>
-          <input className="field" type="number" min={0} value={price} onChange={(e) => setPrice(e.target.value)} />
-        </div>
-        {variant.packOf ? (
-          // a pack's stock is the base variant's — it can't be set here
-          <div>
-            <span className="label">Stock</span>
-            <p className="py-2 text-sm text-ink-700">
-              {variant.available} packs available
-              <span className="block text-[11px] text-ink-300">
-                {variant.unitsPerPack} {variant.packOf.unit} each, from another variant's stock
-              </span>
-            </p>
-          </div>
-        ) : (
-          <div>
-            <label className="label">Stock (units)</label>
-            <input
-              className="field"
-              type="number"
-              min={0}
-              value={stockQty}
-              onChange={(e) => setStockQty(e.target.value)}
-            />
-          </div>
-        )}
-      </div>
-      {dirty && (
-        <div className="flex justify-end">
+      <div className="col-span-2 flex items-center justify-end gap-1 md:col-span-1">
+        {dirty && (
           <button
             type="button"
-            className="btn-primary"
+            className="btn-primary px-3 py-1.5 text-xs"
             disabled={busy}
             onClick={async () => {
               setBusy(true);
@@ -1298,10 +1283,32 @@ function VariantRow({
               setBusy(false);
             }}
           >
-            {busy ? 'Saving...' : 'Save variant'}
+            {busy ? 'Saving...' : 'Save'}
           </button>
-        </div>
-      )}
+        )}
+        {isDefault ? (
+          <span
+            className="rounded-full bg-brand-50 px-2 py-0.5 text-[11px] font-semibold text-brand-700"
+            title="Same price and stock as the product page above; can't be deleted"
+          >
+            Default
+          </span>
+        ) : (
+          <button
+            type="button"
+            className="rounded-md p-1.5 text-ink-300 transition hover:bg-red-50 hover:text-red-600"
+            disabled={busy}
+            onClick={async () => {
+              setBusy(true);
+              await onDelete();
+              setBusy(false);
+            }}
+            aria-label="Delete variant"
+          >
+            <IconTrash width={15} height={15} />
+          </button>
+        )}
+      </div>
     </div>
   );
 }
