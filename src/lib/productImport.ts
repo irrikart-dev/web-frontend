@@ -63,6 +63,8 @@ export interface ParsedRow {
   price: number | null;
   /** how many variants (rows) this product has */
   variantCount: number;
+  /** a Brand not on the Brands page yet: created at import, then set as brandId */
+  newBrand?: string;
   errors: string[];
   /** set only when `errors` is empty */
   payload?: ImportPayload;
@@ -144,7 +146,6 @@ export function parseProductSheet(sheet: Cell[][], lookups: Lookups): ParseResul
 
     const brandName = text(get('brand'));
     const brand = brandName ? lookups.brands.find((b) => same(b.name, brandName)) : undefined;
-    if (brandName && !brand) errors.push(`No brand called "${brandName}".`);
 
     const vendorName = text(get('vendor'));
     const vendor = vendorName ? lookups.vendors.find((v) => same(v.storeName, vendorName)) : undefined;
@@ -214,6 +215,7 @@ export function parseProductSheet(sheet: Cell[][], lookups: Lookups): ParseResul
       categoryName: category ? (category.label ?? category.name) : categoryName,
       price,
       variantCount: 1,
+      ...(brandName && !brand ? { newBrand: brandName.replace(/\s+/g, ' ') } : {}),
       errors,
       isVariant: Boolean(size || color),
       variant: errors.length ? undefined : variant,

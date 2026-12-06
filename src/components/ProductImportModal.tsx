@@ -61,9 +61,43 @@ export function ProductImportModal({
   }
 
   async function runImport(rows: ParsedRow[]) {
-    const valid = rows.filter((r) => r.payload);
+    let valid = rows.filter((r) => r.payload);
     const failed: { row: number; name: string; error: string }[] = [];
     let created = 0;
+
+    // Brands the sheet names that don't exist yet: create each once. The list is
+    // re-fetched so a brand made by an earlier import isn't created twice.
+    const wanted = valid.filter((r) => r.newBrand);
+    if (wanted.length) {
+      const brandIds = new Map<string, string>();
+      const brandError = new Map<string, string>();
+      try {
+        const r = await api<{ data: Brand[] }>('/admin/brands');
+        for (const b of r.data) brandIds.set(b.name.trim().toLowerCase(), b.id);
+      } catch {
+        // fall through: creating a brand that exists only adds a duplicate
+      }
+      for (const row of wanted) {
+        const k = row.newBrand!.toLowerCase();
+        if (brandIds.has(k) || brandError.has(k)) continue;
+        try {
+          const r = await api<{ data: Brand }>('/admin/brands', { method: 'POST', body: JSON.stringify({ name: row.newBrand }) });
+          brandIds.set(k, r.data.id);
+        } catch (e) {
+          brandError.set(k, `Couldn't create brand "${row.newBrand}": ${e instanceof ApiError ? e.fullMessage : 'request failed'}`);
+        }
+      }
+      valid = valid.filter((row) => {
+        if (!row.newBrand) return true;
+        const k = row.newBrand.toLowerCase();
+        if (brandError.has(k)) {
+          failed.push({ row: row.row, name: row.name, error: brandError.get(k)! });
+          return false;
+        }
+        row.payload!.brandId = brandIds.get(k)!;
+        return true;
+      });
+    }
     setStep({ kind: 'importing', done: 0, total: valid.length });
     for (let i = 0; i < valid.length; i += BATCH) {
       const batch = valid.slice(i, i + BATCH);
@@ -192,6 +226,9 @@ function Review({
 }) {
   const ready = step.rows.filter((r) => r.payload).length;
   const problems = step.rows.filter((r) => !r.payload);
+  const newBrands = [
+    ...new Map(step.rows.filter((r) => r.payload && r.newBrand).map((r) => [r.newBrand!.toLowerCase(), r.newBrand!])).values(),
+  ];
 
   return (
     <div className="space-y-4">
@@ -204,6 +241,12 @@ function Review({
         )}
         .
       </p>
+      {newBrands.length > 0 && (
+        <p className="rounded-lg bg-amber-50 px-3 py-2 text-sm text-amber-800">
+          New brand{newBrands.length > 1 ? 's' : ''} will be created: <span className="font-semibold">{newBrands.join(', ')}</span>.
+          Check the spelling — a typo makes a separate brand.
+        </p>
+      )}
       {problems.length > 0 && <RowTable rows={problems.map((r) => ({ row: r.row, name: r.name, problems: r.errors }))} />}
       {ready > 0 && (
         <details className="text-sm">
