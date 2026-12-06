@@ -12,26 +12,38 @@ const MAX_GALLERY = 10;
 const COLUMNS = [
   'name', 'category', 'price', 'unit', 'stock', 'sku', 'brand', 'vendor', 'tagline', 'description',
   'features', 'specifications', 'imageurls', 'videourl', 'gst', 'hsncode', 'status', 'instock',
+  'weightkg', 'lengthcm', 'widthcm', 'heightcm', 'variantsize', 'variantcolour', 'variantcolor',
 ] as const;
 type Column = (typeof COLUMNS)[number];
 const REQUIRED: Column[] = ['name', 'category', 'price'];
 
 type Cell = string | number | boolean | Date | null | undefined | object;
 
-/** Body for POST /admin/products — the same fields the product form sends. */
-export interface ImportPayload {
-  name: string;
+/** One sellable size/colour of a product: its own SKU, price and stock. */
+export interface ImportVariant {
   sku?: string;
+  size?: string;
+  color?: string;
+  unit: string;
+  price: number;
+  stockQty: number;
+  weightKg?: number;
+  lengthCm?: number;
+  widthCm?: number;
+  heightCm?: number;
+}
+
+/** Body for POST /admin/products/import — the product form's fields, plus the
+ * first variant's size/colour and any further variants. */
+export interface ImportPayload extends ImportVariant {
+  name: string;
   category: string;
   brandId: string | null;
   vendorId: string;
   tagline: string;
   description: string;
-  unit: string;
-  price: number;
   gstRate: number | null;
   hsnCode: string | null;
-  stockQty: number;
   imageUrl: string | null;
   galleryUrls?: string[];
   videoUrl: string | null;
@@ -39,6 +51,8 @@ export interface ImportPayload {
   specs: Spec[];
   inStock: boolean;
   status: ProductStatus;
+  /** the product's other variants, from the rows right below it with the same name */
+  variants?: ImportVariant[];
 }
 
 export interface ParsedRow {
@@ -47,6 +61,8 @@ export interface ParsedRow {
   name: string;
   categoryName: string;
   price: number | null;
+  /** how many variants (rows) this product has */
+  variantCount: number;
   errors: string[];
   /** set only when `errors` is empty */
   payload?: ImportPayload;
@@ -97,7 +113,7 @@ export function parseProductSheet(sheet: Cell[][], lookups: Lookups): ParseResul
     };
   }
 
-  const rows: ParsedRow[] = [];
+  const rows: (ParsedRow & { variant?: ImportVariant; isVariant: boolean })[] = [];
   body.forEach((cells, i) => {
     const get = (c: Column) => {
       const at = index.get(c);
@@ -167,28 +183,52 @@ export function parseProductSheet(sheet: Cell[][], lookups: Lookups): ParseResul
       errors.push(`In stock "${text(inStockCell)}" must be Yes or No.`);
     }
 
+    const dims: Partial<Record<'weightKg' | 'lengthCm' | 'widthCm' | 'heightCm', number>> = {};
+    for (const [c, field, label] of [
+      ['weightkg', 'weightKg', 'Weight'],
+      ['lengthcm', 'lengthCm', 'Length'],
+      ['widthcm', 'widthCm', 'Width'],
+      ['heightcm', 'heightCm', 'Height'],
+    ] as const) {
+      if (text(get(c)) === '') continue;
+      const n = number(get(c));
+      if (n === null || n <= 0) errors.push(`${label} "${text(get(c))}" must be a number above 0.`);
+      else dims[field] = n;
+    }
+
     const sku = text(get('sku')).toUpperCase();
+    const size = text(get('variantsize'));
+    const color = text(get('variantcolour') ?? get('variantcolor'));
+    const variant: ImportVariant = {
+      ...(sku ? { sku } : {}),
+      ...(size ? { size } : {}),
+      ...(color ? { color } : {}),
+      unit,
+      price: price!,
+      stockQty: stock!,
+      ...dims,
+    };
     rows.push({
       row: i + 2,
       name,
       categoryName: category ? (category.label ?? category.name) : categoryName,
       price,
+      variantCount: 1,
       errors,
+      isVariant: Boolean(size || color),
+      variant: errors.length ? undefined : variant,
       payload: errors.length
         ? undefined
         : {
             name,
-            ...(sku ? { sku } : {}),
+            ...variant,
             category: category!.id,
             brandId: brand?.id ?? null,
             vendorId: vendor?.id ?? lookups.defaultVendorId,
             tagline: text(get('tagline')),
             description: text(get('description')),
-            unit,
-            price: price!,
             gstRate,
             hsnCode: hsnCode || null,
-            stockQty: stock!,
             imageUrl: images[0] ?? null,
             ...(images.length > 1 ? { galleryUrls: images.slice(1) } : {}),
             videoUrl: videoUrl || null,
@@ -200,5 +240,24 @@ export function parseProductSheet(sheet: Cell[][], lookups: Lookups): ParseResul
     });
   });
 
-  return { ok: true, rows };
+  // A variant row (Variant size/colour filled) right below a variant row of the
+  // same name is another variant of that product: its product columns are ignored,
+  // and a problem in any of its rows holds back the whole product.
+  const products: ParsedRow[] = [];
+  let last: (typeof rows)[number] | undefined;
+  for (const r of rows) {
+    const { variant, isVariant, ...row } = r;
+    const into = products[products.length - 1];
+    if (isVariant && last?.isVariant && into && same(into.name, r.name)) {
+      into.variantCount++;
+      into.errors.push(...r.errors.map((e) => `Row ${r.row}: ${e}`));
+      if (into.payload && variant) into.payload.variants = [...(into.payload.variants ?? []), variant];
+      if (r.errors.length) into.payload = undefined;
+    } else {
+      products.push(row);
+    }
+    last = r;
+  }
+
+  return { ok: true, rows: products };
 }

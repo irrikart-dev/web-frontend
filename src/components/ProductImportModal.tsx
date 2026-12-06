@@ -214,6 +214,7 @@ function Review({
               .map((r) => (
                 <li key={r.row}>
                   Row {r.row}: {r.name} · {r.categoryName} · ₹{r.price}
+                  {r.variantCount > 1 && ` · ${r.variantCount} variants`}
                 </li>
               ))}
           </ul>

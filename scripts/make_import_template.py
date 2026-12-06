@@ -16,6 +16,8 @@ COLS = [
     ('Unit', 10, False, f"One of: {', '.join(UNITS)}. Blank = piece.", 'piece'),
     ('Stock', 9, False, 'Units in stock, a whole number. Blank = 0.', 250),
     ('SKU', 16, False, 'Your product code. Blank = generated from the name.', 'IK-HAN-MIN'),
+    ('Variant size', 16, False, 'Only for a product sold in several sizes/colours: one row per variant, same Name, rows one below the other. Each row has its own Price, Stock, SKU, Unit and Weight; the other columns are read from the first row.', '4 mm'),
+    ('Variant colour', 14, False, 'As Variant size. Fill either or both.', 'Blue'),
     ('Brand', 16, False, 'Exactly as named on the Brands page. Blank = no brand.', ''),
     ('Vendor', 18, False, 'Store name from the Vendors page. Blank = the vendor picked when importing.', ''),
     ('Tagline', 36, False, 'One line under the name.', 'Compact micro sprinkler for close-spaced crops'),
@@ -24,10 +26,17 @@ COLS = [
     ('Specifications', 36, False, 'One per line, as  Label: value', 'Flow Rate: 2 - 8 LPH\nInlet: 4mm'),
     ('Image URLs', 40, False, 'Photo links, one per line. The first is the main photo. Up to 11.', 'https://example.com/sprinkler-1.jpg\nhttps://example.com/sprinkler-2.jpg'),
     ('Video URL', 30, False, 'YouTube link for the "See it in action" section.', ''),
+    # not read by the import: the backend only takes a manual uploaded to our storage,
+    # so it is added on the product page afterwards from what's written here
+    ('Manual / PDF', 30, False, 'Spec sheet or user manual: a link, or the PDF file name if you send the files separately. One PDF per product, up to 10MB. Added after import.', 'hans-mini-sprinkler-manual.pdf'),
     ('GST %', 8, False, 'Tax rate included in the price, e.g. 5 or 18.', 18),
     ('HSN code', 11, False, '4 to 8 digits.', '8424'),
     ('Status', 10, False, 'Live, Draft or Archived. Blank = Live.', 'Live'),
     ('In stock', 9, False, 'Yes or No. Blank = Yes.', 'Yes'),
+    ('Weight (kg)', 11, False, 'Packed weight of one unit, for courier charges. Blank = 0.5.', 0.2),
+    ('Length (cm)', 11, False, 'Packed box length of one unit. Blank = 10.', 12),
+    ('Width (cm)', 11, False, 'Packed box width of one unit. Blank = 10.', 8),
+    ('Height (cm)', 11, False, 'Packed box height of one unit. Blank = 10.', 5),
 ]
 
 wb = Workbook()
