@@ -157,7 +157,7 @@ export function ReviewsPage() {
                   </td>
                   <td className="px-4 py-3 text-ink-500">{formatDate(r.createdAt)}</td>
                   <td className="px-4 py-3">
-                    <span className={`rounded-full px-2.5 py-1 text-xs font-semibold ${STATUS_STYLE[r.status]}`}>
+                    <span className={`rounded-full whitespace-nowrap px-2.5 py-1 text-xs font-semibold ${STATUS_STYLE[r.status]}`}>
                       {STATUS_LABEL[r.status]}
                     </span>
                   </td>

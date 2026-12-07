@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 
-import { IconSearch } from '../components/icons';
+import { IconSearch, NoImage } from '../components/icons';
 import { Modal } from '../components/Modal';
 import { api, imageSrc } from '../lib/api';
 import { getCategories, inCategory } from '../lib/categories';
@@ -277,9 +277,7 @@ function InventoryRow({
             {src ? (
               <img src={src} alt="" className="h-full w-full object-cover" />
             ) : (
-              <div className="flex h-full w-full items-center justify-center text-[10px] text-ink-300">
-                no image
-              </div>
+              <NoImage />
             )}
           </div>
           <p className="truncate font-semibold text-ink-900">{product.name}</p>
@@ -289,7 +287,7 @@ function InventoryRow({
       <td className="px-4 py-3 text-ink-700">{categoryName}</td>
       <td className="px-4 py-3">
         {low ? (
-          <span className="rounded bg-red-50 px-2 py-0.5 text-xs font-semibold text-red-600">
+          <span className="rounded whitespace-nowrap bg-red-50 px-2 py-0.5 text-xs font-semibold text-red-600">
             {product.stockQty} left
           </span>
         ) : (

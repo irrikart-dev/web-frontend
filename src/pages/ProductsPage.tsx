@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
 
-import { IconEdit, IconPlus, IconSearch, IconTrash } from '../components/icons';
+import { IconEdit, IconPlus, IconSearch, IconTrash, NoImage } from '../components/icons';
 import { api, imageSrc } from '../lib/api';
 import { ProductImportModal } from '../components/ProductImportModal';
 import { useAuth } from '../lib/auth';
@@ -330,9 +330,7 @@ function ProductRow({
             {src ? (
               <img src={src} alt="" className="h-full w-full object-cover" />
             ) : (
-              <div className="flex h-full w-full items-center justify-center text-[10px] text-ink-300">
-                no image
-              </div>
+              <NoImage />
             )}
           </div>
           <div className="min-w-0">

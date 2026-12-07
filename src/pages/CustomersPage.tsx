@@ -142,9 +142,9 @@ export function CustomersPage() {
 
 function StatusPill({ status }: { status: CustomerSummary['status'] }) {
   return status === 'ACTIVE' ? (
-    <span className="rounded-full bg-brand-50 px-2.5 py-1 text-xs font-semibold text-brand-700">Active</span>
+    <span className="rounded-full whitespace-nowrap bg-brand-50 px-2.5 py-1 text-xs font-semibold text-brand-700">Active</span>
   ) : (
-    <span className="rounded-full bg-red-50 px-2.5 py-1 text-xs font-semibold text-red-700">Blocked</span>
+    <span className="rounded-full whitespace-nowrap bg-red-50 px-2.5 py-1 text-xs font-semibold text-red-700">Blocked</span>
   );
 }
 

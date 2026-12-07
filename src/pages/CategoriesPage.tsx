@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState, type FormEvent } from 'react';
 
-import { IconEdit, IconPlus, IconTrash } from '../components/icons';
+import { IconEdit, IconPlus, IconTrash, NoImage } from '../components/icons';
 import { Dropzone } from '../components/Dropzone';
 import { Field } from '../components/form';
 import { ImageThumbnail } from '../components/ImageThumbnail';
@@ -134,9 +134,7 @@ export function CategoriesPage() {
                           {src ? (
                             <img src={src} alt="" className="h-full w-full object-cover" />
                           ) : (
-                            <div className="flex h-full w-full items-center justify-center text-[10px] text-ink-300">
-                              no image
-                            </div>
+                            <NoImage />
                           )}
                         </div>
                         <div className="min-w-0">

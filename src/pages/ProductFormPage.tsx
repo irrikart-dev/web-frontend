@@ -833,7 +833,7 @@ function StockPill({ stock, className = '' }: { stock: Stock; className?: string
     error: 'bg-red-50 text-red-700',
   }[stock.tone];
   return (
-    <span className={`inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 text-xs font-semibold ${tone} ${className}`}>
+    <span className={`inline-flex items-center gap-1.5 rounded-full whitespace-nowrap px-2.5 py-1 text-xs font-semibold ${tone} ${className}`}>
       <span className="h-1.5 w-1.5 rounded-full bg-current" />
       {stock.label}
     </span>
@@ -1235,7 +1235,7 @@ function VariantRow({
           {variant.sku}
         </p>
         {variant.packOf && (
-          <span className="mt-1 inline-block rounded-full bg-amber-50 px-2 py-0.5 text-[10px] font-semibold text-amber-700">
+          <span className="mt-1 inline-block rounded-full whitespace-nowrap bg-amber-50 px-2 py-0.5 text-[10px] font-semibold text-amber-700">
             Pack
           </span>
         )}
@@ -1288,7 +1288,7 @@ function VariantRow({
         )}
         {isDefault ? (
           <span
-            className="rounded-full bg-brand-50 px-2 py-0.5 text-[11px] font-semibold text-brand-700"
+            className="rounded-full whitespace-nowrap bg-brand-50 px-2 py-0.5 text-[11px] font-semibold text-brand-700"
             title="Same price and stock as the product page above; can't be deleted"
           >
             Default

@@ -2,7 +2,7 @@ import { useCallback, useEffect, useState, type FormEvent } from 'react';
 
 import { Dropzone } from '../components/Dropzone';
 import { Field, Toggle } from '../components/form';
-import { IconEdit, IconPlus, IconTrash } from '../components/icons';
+import { IconEdit, IconPlus, IconTrash, NoImage } from '../components/icons';
 import { ImageThumbnail } from '../components/ImageThumbnail';
 import { Modal } from '../components/Modal';
 import { ApiError, api, resolveAssetUrl, uploadImage } from '../lib/api';
@@ -96,7 +96,7 @@ export function BannersPage() {
                 {src ? (
                   <img src={src} alt="" className="h-full w-full object-cover" />
                 ) : (
-                  <div className="flex h-full items-center justify-center text-xs text-ink-300">No image</div>
+                  <NoImage />
                 )}
               </div>
               <div className="space-y-1 p-4">
@@ -106,7 +106,7 @@ export function BannersPage() {
                 <div className="flex items-center gap-2 pt-3">
                   <span className="text-xs text-ink-300">Position {b.position}</span>
                   <button
-                    className={`ml-auto rounded-full px-2.5 py-1 text-xs font-semibold ${
+                    className={`ml-auto rounded-full whitespace-nowrap px-2.5 py-1 text-xs font-semibold ${
                       b.active ? 'bg-brand-50 text-brand-700' : 'bg-ink-100 text-ink-500'
                     }`}
                     onClick={() => toggle(b)}

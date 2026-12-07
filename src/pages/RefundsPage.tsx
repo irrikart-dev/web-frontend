@@ -133,7 +133,7 @@ export function RefundsPage() {
                   <td className="px-4 py-3 font-semibold text-ink-900">{formatMoney(r.amount)}</td>
                   <td className="max-w-64 truncate px-4 py-3 text-ink-700">{r.reason ?? '—'}</td>
                   <td className="px-4 py-3">
-                    <span className={`rounded-full px-2.5 py-1 text-xs font-semibold ${STATUS_STYLE[r.status] ?? ''}`}>
+                    <span className={`rounded-full whitespace-nowrap px-2.5 py-1 text-xs font-semibold ${STATUS_STYLE[r.status] ?? ''}`}>
                       {r.status}
                     </span>
                   </td>

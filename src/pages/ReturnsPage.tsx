@@ -136,7 +136,7 @@ export function ReturnsPage() {
                   <td className="max-w-56 truncate px-4 py-3 text-ink-700">{r.reason}</td>
                   <td className="px-4 py-3 text-ink-500">{formatDate(r.createdAt)}</td>
                   <td className="px-4 py-3">
-                    <span className={`rounded-full px-2.5 py-1 text-xs font-semibold ${STATUS_STYLE[r.status]}`}>
+                    <span className={`rounded-full whitespace-nowrap px-2.5 py-1 text-xs font-semibold ${STATUS_STYLE[r.status]}`}>
                       {STATUS_LABEL[r.status]}
                     </span>
                   </td>
@@ -227,7 +227,7 @@ function ReturnModal({ id, onClose, onChanged }: { id: string; onClose: () => vo
               </div>
               <div className="ml-auto flex items-center gap-2">
                 <OrderStatusBadge status={r.order.status} />
-                <span className={`rounded-full px-2.5 py-1 text-xs font-semibold ${STATUS_STYLE[r.status]}`}>
+                <span className={`rounded-full whitespace-nowrap px-2.5 py-1 text-xs font-semibold ${STATUS_STYLE[r.status]}`}>
                   {STATUS_LABEL[r.status]}
                 </span>
               </div>

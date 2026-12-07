@@ -225,3 +225,18 @@ export const IconReturn = (p: IconProps) => (
     <path d="M4 9h11a5 5 0 0 1 0 10h-3" />
   </Base>
 );
+
+export const IconWarning = (p: IconProps) => (
+  <Base {...p}>
+    <path d="M10.3 3.9 1.8 18a2 2 0 0 0 1.7 3h17a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0z" />
+    <path d="M12 9v4M12 17h.01" />
+  </Base>
+);
+
+/** Fills an image box that has nothing to show: a warning sign, with the text kept for screen readers and hover. */
+export const NoImage = ({ className = '' }: { className?: string }) => (
+  <div className={`flex h-full w-full items-center justify-center text-amber-500 ${className}`} title="No image">
+    <IconWarning />
+    <span className="sr-only">No image</span>
+  </div>
+);

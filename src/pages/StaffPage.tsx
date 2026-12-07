@@ -121,7 +121,7 @@ export function StaffPage() {
                   </td>
                   <td className="px-4 py-3">
                     {u.role === 'ADMIN' ? (
-                      <span className="rounded-full bg-brand-50 px-2.5 py-1 text-xs font-semibold text-brand-700">
+                      <span className="rounded-full whitespace-nowrap bg-brand-50 px-2.5 py-1 text-xs font-semibold text-brand-700">
                         Full admin
                       </span>
                     ) : (

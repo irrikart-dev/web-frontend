@@ -158,7 +158,7 @@ export function RfqPage() {
 
 function StatusPill({ status }: { status: RfqStatus }) {
   return (
-    <span className={`rounded-full px-2.5 py-1 text-xs font-semibold ${STATUS_STYLE[status]}`}>
+    <span className={`rounded-full whitespace-nowrap px-2.5 py-1 text-xs font-semibold ${STATUS_STYLE[status]}`}>
       {STATUS_LABEL[status]}
     </span>
   );
