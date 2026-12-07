@@ -11,14 +11,14 @@ UNITS = ['piece', 'dozen', 'carton', 'set', 'roll', 'pack', 'box', 'metre', 'kg'
 # (header, width, required, what to enter, example)
 COLS = [
     ('Name *', 32, True, 'Product name as customers see it.', 'Hans Mini Micro Sprinkler'),
-    ('Category *', 20, True, 'Exactly as named on the Categories page.', 'Sprinklers'),
-    ('Price (₹) *', 12, True, 'Selling price per unit, GST included. Numbers only.', 45),
+    ('Category *', 20, True, 'As named on the Categories page. A new name creates a top-level category; "Parent › Child" must already exist.', 'Sprinklers'),
+    ('Price (₹)', 12, False, 'Selling price per unit, GST included. Numbers only. Blank = ₹0 and the product is saved as Draft until you set a price.', 45),
     ('Unit', 10, False, f"One of: {', '.join(UNITS)}. Blank = piece.", 'piece'),
     ('Stock', 9, False, 'Units in stock, a whole number. Blank = 0.', 250),
     ('SKU', 16, False, 'Your product code. Blank = generated from the name.', 'IK-HAN-MIN'),
     ('Variant size', 16, False, 'Only for a product sold in several sizes/colours: one row per variant, same Name, rows one below the other. Each row has its own Price, Stock, SKU, Unit and Weight; the other columns are read from the first row.', '4 mm'),
     ('Variant colour', 14, False, 'As Variant size. Fill either or both.', 'Blue'),
-    ('Brand', 16, False, 'Exactly as named on the Brands page. Blank = no brand.', ''),
+    ('Brand', 16, False, 'As named on the Brands page; a new name creates the brand. Blank = no brand.', ''),
     ('Vendor', 18, False, 'Store name from the Vendors page. Blank = the vendor picked when importing.', ''),
     ('Tagline', 36, False, 'One line under the name.', 'Compact micro sprinkler for close-spaced crops'),
     ('Description', 48, False, 'What it does, who it suits, how it installs.', 'Low-flow sprinkler for nurseries and greenhouses.'),

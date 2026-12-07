@@ -56,6 +56,30 @@ assert.equal(b.payload?.stockQty, 0);
 
 // every problem reported at once, no payload
 assert.equal(c.payload, undefined);
-assert.equal(c.errors.length, 11, c.errors.join('\n'));
+assert.equal(c.errors.length, 9, c.errors.join('\n'));
+assert.equal(c.newCategory, 'Pumps'); // unknown category is created at import, not an error
+
+// unknown "Parent › Child" can't be guessed: still an error
+const nested = parseProductSheet([['Name', 'Category'], ['X', 'Pumps › Solar']], lookups);
+assert.ok(nested.ok);
+assert.deepEqual(nested.rows[0].errors, ['No category called "Pumps › Solar".']);
+
+// blank price: ₹0 placeholder and forced Draft, even if Status says Live;
+// a blank-price variant holds back its whole product as Draft
+const priced = parseProductSheet(
+  [
+    ['Name', 'Category', 'Price', 'Status', 'Variant size'],
+    ['Plug', 'sprinklers', '', 'live'],
+    ['Valve', 'sprinklers', 10, 'live', '1 in'],
+    ['Valve', 'sprinklers', '', 'live', '2 in'],
+  ],
+  lookups,
+);
+assert.ok(priced.ok);
+assert.deepEqual(priced.rows[0].errors, []);
+assert.equal(priced.rows[0].payload?.price, 0);
+assert.equal(priced.rows[0].payload?.status, 'DRAFT');
+assert.equal(priced.rows[1].payload?.status, 'DRAFT');
+assert.equal(priced.rows[1].payload?.variants?.[0].price, 0);
 
 console.log('product import parser: OK');

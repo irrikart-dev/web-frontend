@@ -4,6 +4,8 @@ import { readSheet } from 'read-excel-file/browser';
 import { Modal } from './Modal';
 import { ApiError, api } from '../lib/api';
 import { parseProductSheet, type ParsedRow } from '../lib/productImport';
+import { invalidateBrands } from '../lib/brands';
+import { invalidateCategories } from '../lib/categories';
 import { getVendors } from '../lib/vendors';
 import type { Brand, Category, Vendor } from '../lib/types';
 
@@ -65,39 +67,50 @@ export function ProductImportModal({
     const failed: { row: number; name: string; error: string }[] = [];
     let created = 0;
 
-    // Brands the sheet names that don't exist yet: create each once. The list is
-    // re-fetched so a brand made by an earlier import isn't created twice.
-    const wanted = valid.filter((r) => r.newBrand);
-    if (wanted.length) {
-      const brandIds = new Map<string, string>();
-      const brandError = new Map<string, string>();
+    // Brands and categories the sheet names that don't exist yet: create each once.
+    // The list is re-fetched so one made by an earlier import isn't created twice.
+    async function createMissing(
+      field: 'newBrand' | 'newCategory',
+      path: string,
+      what: string,
+      assign: (row: ParsedRow, id: string) => void,
+      invalidate: () => void,
+    ) {
+      const wanted = valid.filter((r) => r[field]);
+      if (!wanted.length) return;
+      const ids = new Map<string, string>();
+      const errors = new Map<string, string>();
       try {
-        const r = await api<{ data: Brand[] }>('/admin/brands');
-        for (const b of r.data) brandIds.set(b.name.trim().toLowerCase(), b.id);
+        const r = await api<{ data: (Brand | Category)[] }>(path);
+        for (const b of r.data) if (!('parentId' in b) || !b.parentId) ids.set(b.name.trim().toLowerCase(), b.id);
       } catch {
-        // fall through: creating a brand that exists only adds a duplicate
+        // fall through: creating one that exists only adds a duplicate
       }
       for (const row of wanted) {
-        const k = row.newBrand!.toLowerCase();
-        if (brandIds.has(k) || brandError.has(k)) continue;
+        const name = row[field]!;
+        const k = name.toLowerCase();
+        if (ids.has(k) || errors.has(k)) continue;
         try {
-          const r = await api<{ data: Brand }>('/admin/brands', { method: 'POST', body: JSON.stringify({ name: row.newBrand }) });
-          brandIds.set(k, r.data.id);
+          const r = await api<{ data: { id: string } }>(path, { method: 'POST', body: JSON.stringify({ name }) });
+          ids.set(k, r.data.id);
+          invalidate(); // cached lists would show the new one's raw id
         } catch (e) {
-          brandError.set(k, `Couldn't create brand "${row.newBrand}": ${e instanceof ApiError ? e.fullMessage : 'request failed'}`);
+          errors.set(k, `Couldn't create ${what} "${name}": ${e instanceof ApiError ? e.fullMessage : 'request failed'}`);
         }
       }
       valid = valid.filter((row) => {
-        if (!row.newBrand) return true;
-        const k = row.newBrand.toLowerCase();
-        if (brandError.has(k)) {
-          failed.push({ row: row.row, name: row.name, error: brandError.get(k)! });
+        if (!row[field]) return true;
+        const k = row[field]!.toLowerCase();
+        if (errors.has(k)) {
+          failed.push({ row: row.row, name: row.name, error: errors.get(k)! });
           return false;
         }
-        row.payload!.brandId = brandIds.get(k)!;
+        assign(row, ids.get(k)!);
         return true;
       });
     }
+    await createMissing('newBrand', '/admin/brands', 'brand', (row, id) => (row.payload!.brandId = id), invalidateBrands);
+    await createMissing('newCategory', '/admin/categories', 'category', (row, id) => (row.payload!.category = id), invalidateCategories);
     setStep({ kind: 'importing', done: 0, total: valid.length });
     for (let i = 0; i < valid.length; i += BATCH) {
       const batch = valid.slice(i, i + BATCH);
@@ -152,7 +165,7 @@ export function ProductImportModal({
                 </a>{' '}
                 and fill one row per product. The "How to fill" sheet explains each column.
               </li>
-              <li>Category, Brand and Vendor must match names already in the dashboard.</li>
+              <li>A Category or Brand not in the dashboard yet is created for you. Vendor must match an existing one.</li>
               <li>Photos go in as web links. To use photos from your computer, add them on the product page afterwards.</li>
             </ol>
             <label className="block">
@@ -226,9 +239,11 @@ function Review({
 }) {
   const ready = step.rows.filter((r) => r.payload).length;
   const problems = step.rows.filter((r) => !r.payload);
-  const newBrands = [
-    ...new Map(step.rows.filter((r) => r.payload && r.newBrand).map((r) => [r.newBrand!.toLowerCase(), r.newBrand!])).values(),
+  const unique = (field: 'newBrand' | 'newCategory') => [
+    ...new Map(step.rows.filter((r) => r.payload && r[field]).map((r) => [r[field]!.toLowerCase(), r[field]!])).values(),
   ];
+  const newBrands = unique('newBrand');
+  const newCategories = unique('newCategory');
 
   return (
     <div className="space-y-4">
@@ -245,6 +260,12 @@ function Review({
         <p className="rounded-lg bg-amber-50 px-3 py-2 text-sm text-amber-800">
           New brand{newBrands.length > 1 ? 's' : ''} will be created: <span className="font-semibold">{newBrands.join(', ')}</span>.
           Check the spelling — a typo makes a separate brand.
+        </p>
+      )}
+      {newCategories.length > 0 && (
+        <p className="rounded-lg bg-amber-50 px-3 py-2 text-sm text-amber-800">
+          New categor{newCategories.length > 1 ? 'ies' : 'y'} will be created: <span className="font-semibold">{newCategories.join(', ')}</span>.
+          Check the spelling — a typo makes a separate category.
         </p>
       )}
       {problems.length > 0 && <RowTable rows={problems.map((r) => ({ row: r.row, name: r.name, problems: r.errors }))} />}

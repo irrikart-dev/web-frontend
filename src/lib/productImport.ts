@@ -15,7 +15,7 @@ const COLUMNS = [
   'weightkg', 'lengthcm', 'widthcm', 'heightcm', 'variantsize', 'variantcolour', 'variantcolor',
 ] as const;
 type Column = (typeof COLUMNS)[number];
-const REQUIRED: Column[] = ['name', 'category', 'price'];
+const REQUIRED: Column[] = ['name', 'category'];
 
 type Cell = string | number | boolean | Date | null | undefined | object;
 
@@ -65,6 +65,8 @@ export interface ParsedRow {
   variantCount: number;
   /** a Brand not on the Brands page yet: created at import, then set as brandId */
   newBrand?: string;
+  /** a top-level Category not on the Categories page yet: created at import, then set as category */
+  newCategory?: string;
   errors: string[];
   /** set only when `errors` is empty */
   payload?: ImportPayload;
@@ -115,7 +117,7 @@ export function parseProductSheet(sheet: Cell[][], lookups: Lookups): ParseResul
     };
   }
 
-  const rows: (ParsedRow & { variant?: ImportVariant; isVariant: boolean })[] = [];
+  const rows: (ParsedRow & { variant?: ImportVariant; isVariant: boolean; noPrice: boolean })[] = [];
   body.forEach((cells, i) => {
     const get = (c: Column) => {
       const at = index.get(c);
@@ -132,11 +134,14 @@ export function parseProductSheet(sheet: Cell[][], lookups: Lookups): ParseResul
       ? lookups.categories.find((c) => same(c.name, categoryName) || (c.label && same(c.label, categoryName)))
       : undefined;
     if (!categoryName) errors.push('Category is required.');
-    else if (!category) errors.push(`No category called "${categoryName}".`);
+    // an unknown plain name becomes a new top-level category; "Parent › Child" must already exist
+    else if (!category && categoryName.includes('›')) errors.push(`No category called "${categoryName}".`);
 
-    const price = number(get('price'));
-    if (text(get('price')) === '') errors.push('Price is required.');
-    else if (price === null || price < 0) errors.push(`Price "${text(get('price'))}" isn't a valid amount.`);
+    // Blank price imports as ₹0 for the admin to fill in later; such a product is
+    // kept as a Draft so customers can never order it at ₹0.
+    const noPrice = text(get('price')) === '';
+    const price = noPrice ? 0 : number(get('price'));
+    if (!noPrice && (price === null || price < 0)) errors.push(`Price "${text(get('price'))}" isn't a valid amount.`);
 
     const unit = text(get('unit')).toLowerCase() || 'piece';
     if (!PRODUCT_UNITS.includes(unit)) errors.push(`Unit "${unit}" isn't one of: ${PRODUCT_UNITS.join(', ')}.`);
@@ -216,15 +221,17 @@ export function parseProductSheet(sheet: Cell[][], lookups: Lookups): ParseResul
       price,
       variantCount: 1,
       ...(brandName && !brand ? { newBrand: brandName.replace(/\s+/g, ' ') } : {}),
+      ...(categoryName && !category ? { newCategory: categoryName.replace(/\s+/g, ' ') } : {}),
       errors,
       isVariant: Boolean(size || color),
+      noPrice,
       variant: errors.length ? undefined : variant,
       payload: errors.length
         ? undefined
         : {
             name,
             ...variant,
-            category: category!.id,
+            category: category?.id ?? '', // filled in at import for a newCategory
             brandId: brand?.id ?? null,
             vendorId: vendor?.id ?? lookups.defaultVendorId,
             tagline: text(get('tagline')),
@@ -237,7 +244,7 @@ export function parseProductSheet(sheet: Cell[][], lookups: Lookups): ParseResul
             features: lines(get('features')),
             specs,
             inStock,
-            status: status!,
+            status: noPrice ? 'DRAFT' : status!,
           },
     });
   });
@@ -248,13 +255,14 @@ export function parseProductSheet(sheet: Cell[][], lookups: Lookups): ParseResul
   const products: ParsedRow[] = [];
   let last: (typeof rows)[number] | undefined;
   for (const r of rows) {
-    const { variant, isVariant, ...row } = r;
+    const { variant, isVariant, noPrice, ...row } = r;
     const into = products[products.length - 1];
     if (isVariant && last?.isVariant && into && same(into.name, r.name)) {
       into.variantCount++;
       into.errors.push(...r.errors.map((e) => `Row ${r.row}: ${e}`));
       if (into.payload && variant) into.payload.variants = [...(into.payload.variants ?? []), variant];
       if (r.errors.length) into.payload = undefined;
+      if (into.payload && noPrice) into.payload.status = 'DRAFT';
     } else {
       products.push(row);
     }

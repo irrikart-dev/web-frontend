@@ -10,8 +10,11 @@ export async function getCategories(): Promise<Category[]> {
   if (cache) return cache;
   if (!inflight) {
     // public endpoint, not /admin/categories — identical data (categories have no
-    // visibility flag), but this way it also works for the VENDOR role's product form
-    inflight = api<{ data: Category[] }>('/catalog/categories', { auth: false })
+    // visibility flag), but this way it also works for the VENDOR role's product form.
+    // That endpoint is public-cached (browser stale-while-revalidate + CDN), which would
+    // hand back the list from before an edit, so this read skips both caches; the
+    // in-memory cache above still keeps it to once per change.
+    inflight = api<{ data: Category[] }>(`/catalog/categories?fresh=${Date.now()}`, { auth: false, cache: 'no-store' })
       .then((res) => {
         cache = treeOrder(res.data);
         return cache;

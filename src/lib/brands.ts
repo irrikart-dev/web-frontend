@@ -8,8 +8,9 @@ let inflight: Promise<Brand[]> | null = null;
 export async function getBrands(): Promise<Brand[]> {
   if (cache) return cache;
   if (!inflight) {
-    // public endpoint so the VENDOR role's product form can read it too
-    inflight = api<{ data: Brand[] }>('/catalog/brands', { auth: false })
+    // public endpoint so the VENDOR role's product form can read it too; skips the
+    // browser and CDN caches like categories.ts, so an edit shows straight away
+    inflight = api<{ data: Brand[] }>(`/catalog/brands?fresh=${Date.now()}`, { auth: false, cache: 'no-store' })
       .then((res) => {
         cache = res.data;
         return cache;
