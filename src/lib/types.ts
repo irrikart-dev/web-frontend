@@ -117,6 +117,8 @@ export interface OrderItem {
   name: string;
   image: string | null;
   sku: string;
+  /** Which option was bought, e.g. `2" (63 mm) – Solvent`. Null when the product has none. */
+  variantLabel: string | null;
   unit: string;
   quantity: number;
   unitPrice: number;

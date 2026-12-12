@@ -81,6 +81,7 @@ export function OrderBody({ order }: { order: OrderDetail }) {
               </div>
               <div className="min-w-0 flex-1">
                 <p className="truncate font-medium text-ink-900">{item.name}</p>
+                {item.variantLabel && <p className="text-xs text-ink-700">{item.variantLabel}</p>}
                 <p className="text-xs text-ink-300">
                   {item.sku} · {item.quantity} × {formatMoney(item.unitPrice)}
                 </p>
