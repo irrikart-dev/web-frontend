@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { readSheet } from 'read-excel-file/browser';
 
 import { Modal } from './Modal';
@@ -62,8 +62,24 @@ export function ProductImportModal({
     }
   }
 
+  // one import at a time: a second click used to start a second run that created
+  // every new category and every product again
+  const running = useRef(false);
+
   async function runImport(rows: ParsedRow[]) {
+    if (running.current) return;
+    running.current = true;
+    try {
+      await importRows(rows);
+    } finally {
+      running.current = false;
+    }
+  }
+
+  async function importRows(rows: ParsedRow[]) {
     let valid = rows.filter((r) => r.payload);
+    // leave the review screen (and its Import button) before the first request
+    setStep({ kind: 'importing', done: 0, total: valid.length });
     const failed: { row: number; name: string; error: string }[] = [];
     let created = 0;
 
@@ -84,7 +100,7 @@ export function ProductImportModal({
         const r = await api<{ data: (Brand | Category)[] }>(path);
         for (const b of r.data) if (!('parentId' in b) || !b.parentId) ids.set(b.name.trim().toLowerCase(), b.id);
       } catch {
-        // fall through: creating one that exists only adds a duplicate
+        // fall through: the server reuses a same-name brand/category rather than duplicating it
       }
       for (const row of wanted) {
         const name = row[field]!;
