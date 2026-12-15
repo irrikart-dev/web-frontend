@@ -300,8 +300,13 @@ export interface Coupon {
   id: string;
   /** Stored upper-case; matched case-insensitively at checkout. */
   code: string;
-  type: 'FLAT' | 'PERCENT';
+  type: 'FLAT' | 'PERCENT' | 'BUY_X_GET_Y';
+  /** Unused (0) for BUY_X_GET_Y. */
   value: number;
+  /** BUY_X_GET_Y only: buy this many of an item... */
+  buyQty: number | null;
+  /** ...get this many more of the same item free. */
+  getQty: number | null;
   minCartValue: number | null;
   usageLimit: number | null;
   perUserLimit: number | null;

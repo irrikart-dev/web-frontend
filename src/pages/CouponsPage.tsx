@@ -11,6 +11,8 @@ interface FormState {
   code: string;
   type: Coupon['type'];
   value: string;
+  buyQty: string;
+  getQty: string;
   minCartValue: string;
   usageLimit: string;
   perUserLimit: string;
@@ -27,6 +29,8 @@ const EMPTY: FormState = {
   code: '',
   type: 'PERCENT',
   value: '',
+  buyQty: '1',
+  getQty: '1',
   minCartValue: '',
   usageLimit: '',
   perUserLimit: '1',
@@ -38,10 +42,15 @@ const EMPTY: FormState = {
   customerContact: '',
 };
 
-const discountLabel = (c: Coupon) => (c.type === 'PERCENT' ? `${c.value}% off` : `${formatMoney(c.value)} off`);
+const discountLabel = (c: Coupon) =>
+  c.type === 'BUY_X_GET_Y'
+    ? `Buy ${c.buyQty} get ${c.getQty} free`
+    : c.type === 'PERCENT'
+      ? `${c.value}% off`
+      : `${formatMoney(c.value)} off`;
 const isExpired = (c: Coupon) => !!c.expiresAt && new Date(c.expiresAt) < new Date();
 
-export function PromotionsPage() {
+export function CouponsPage() {
   const [coupons, setCoupons] = useState<Coupon[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -216,7 +225,9 @@ function CouponForm({ coupon, onClose, onSaved }: { coupon: Coupon | null; onClo
       ? {
           code: coupon.code,
           type: coupon.type,
-          value: String(coupon.value),
+          value: coupon.type === 'BUY_X_GET_Y' ? '' : String(coupon.value),
+          buyQty: String(coupon.buyQty ?? 1),
+          getQty: String(coupon.getQty ?? 1),
           minCartValue: coupon.minCartValue == null ? '' : String(coupon.minCartValue),
           usageLimit: coupon.usageLimit == null ? '' : String(coupon.usageLimit),
           perUserLimit: coupon.perUserLimit == null ? '' : String(coupon.perUserLimit),
@@ -242,7 +253,9 @@ function CouponForm({ coupon, onClose, onSaved }: { coupon: Coupon | null; onClo
     const body = {
       code: form.code.trim(),
       type: form.type,
-      value: Number(form.value),
+      ...(form.type === 'BUY_X_GET_Y'
+        ? { value: 0, buyQty: Number(form.buyQty), getQty: Number(form.getQty) }
+        : { value: Number(form.value), buyQty: null, getQty: null }),
       minCartValue: num(form.minCartValue),
       usageLimit: num(form.usageLimit),
       perUserLimit: num(form.perUserLimit),
@@ -286,21 +299,39 @@ function CouponForm({ coupon, onClose, onSaved }: { coupon: Coupon | null; onClo
           <select className="field" value={form.type} onChange={(e) => set('type', e.target.value as Coupon['type'])}>
             <option value="PERCENT">Percent off</option>
             <option value="FLAT">Flat ₹ off</option>
+            <option value="BUY_X_GET_Y">Buy X get Y free</option>
           </select>
         </Field>
-        <Field label={form.type === 'PERCENT' ? 'Percent' : 'Amount (₹)'} required>
-          <input
-            className="field"
-            type="number"
-            min={1}
-            max={form.type === 'PERCENT' ? 100 : undefined}
-            step="0.01"
-            value={form.value}
-            onChange={(e) => set('value', e.target.value)}
-            required
-          />
-        </Field>
+        {form.type === 'BUY_X_GET_Y' ? (
+          <div className="grid grid-cols-2 gap-3">
+            <Field label="Buy" required>
+              <input className="field" type="number" min={1} step={1} value={form.buyQty} onChange={(e) => set('buyQty', e.target.value)} required />
+            </Field>
+            <Field label="Get free" required>
+              <input className="field" type="number" min={1} step={1} value={form.getQty} onChange={(e) => set('getQty', e.target.value)} required />
+            </Field>
+          </div>
+        ) : (
+          <Field label={form.type === 'PERCENT' ? 'Percent' : 'Amount (₹)'} required>
+            <input
+              className="field"
+              type="number"
+              min={1}
+              max={form.type === 'PERCENT' ? 100 : undefined}
+              step="0.01"
+              value={form.value}
+              onChange={(e) => set('value', e.target.value)}
+              required
+            />
+          </Field>
+        )}
       </div>
+      {form.type === 'BUY_X_GET_Y' && (
+        <p className="text-xs text-ink-500">
+          Per item: the customer adds {Number(form.buyQty) + Number(form.getQty) || 'X+Y'} of the same product to the cart and pays
+          for {form.buyQty || 'X'}. Works on any product.
+        </p>
+      )}
 
       <div className="grid gap-4 sm:grid-cols-2">
         <Field label="Minimum cart value (₹)" hint="Blank = no minimum.">

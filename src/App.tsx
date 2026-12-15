@@ -23,7 +23,7 @@ import { PaymentsPage } from './pages/PaymentsPage';
 import { RefundsPage } from './pages/RefundsPage';
 import { ReturnsPage } from './pages/ReturnsPage';
 import { ProductsPage } from './pages/ProductsPage';
-import { PromotionsPage } from './pages/PromotionsPage';
+import { CouponsPage } from './pages/CouponsPage';
 import { ReviewsPage } from './pages/ReviewsPage';
 import { RfqPage } from './pages/RfqPage';
 import { StaffPage } from './pages/StaffPage';
@@ -117,7 +117,7 @@ function AdminApp() {
             {can('payments') && <Route path="/refunds" element={<RefundsPage />} />}
             {can('adminOnly') && <Route path="/staff" element={<StaffPage />} />}
             {can('adminOnly') && <Route path="/customers" element={<CustomersPage />} />}
-            {can('adminOnly') && <Route path="/promotions" element={<PromotionsPage />} />}
+            {can('adminOnly') && <Route path="/coupons" element={<CouponsPage />} />}
             {can('adminOnly') && <Route path="/notifications" element={<NotificationsPage />} />}
             {can('adminOnly') && Object.entries(WIP).map(([path, [title, blurb]]) => (
               <Route
