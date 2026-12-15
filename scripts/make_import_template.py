@@ -6,7 +6,7 @@ from openpyxl.styles import Alignment, Font, PatternFill
 from openpyxl.worksheet.datavalidation import DataValidation
 
 out = sys.argv[1]
-UNITS = ['piece', 'dozen', 'carton', 'set', 'roll', 'pack', 'box', 'metre', 'kg', 'litre']
+UNITS = ['piece', 'pack', 'meter', 'kg']
 
 # (header, width, required, what to enter, example)
 COLS = [
@@ -14,7 +14,8 @@ COLS = [
     ('Category *', 20, True, 'As named on the Categories page. A new name creates a top-level category; "Parent › Child" must already exist.', 'Sprinklers'),
     ('Price (₹)', 12, False, 'Selling price per unit, GST included. Numbers only. Blank = ₹0 and the product is saved as Draft until you set a price.', 45),
     ('Unit', 10, False, f"One of: {', '.join(UNITS)}. Blank = piece.", 'piece'),
-    ('Stock', 9, False, 'Units in stock, a whole number. Blank = 0.', 250),
+    ('Pack size', 10, False, 'Only when Unit is pack: items in one pack, 2 or more. Price and Stock are then per pack.', ''),
+    ('Stock', 9, False, 'Units in stock, a whole number. Blank = 0. For a pack, packs in stock.', 250),
     ('SKU', 16, False, 'Your product code. Blank = generated from the name.', 'IK-HAN-MIN'),
     ('Variant size', 16, False, 'Only for a product sold in several sizes/colours: one row per variant, same Name, rows one below the other. Each row has its own Price, Stock, SKU, Unit and Weight; the other columns are read from the first row.', '4 mm'),
     ('Variant colour', 14, False, 'As Variant size. Fill either or both.', 'Blue'),

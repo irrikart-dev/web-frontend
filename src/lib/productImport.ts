@@ -1,7 +1,12 @@
 import type { Brand, Category, ProductStatus, Spec, Vendor } from './types';
 
-/** Pack units offered in the dashboard (the product form and the import). */
-export const PRODUCT_UNITS = ['piece', 'dozen', 'carton', 'set', 'roll', 'pack', 'box', 'metre', 'kg', 'litre'];
+/** Units offered in the dashboard (the product form and the import). A `pack`
+ * also carries how many items it holds (`unitsPerPack`, at least 2). */
+export const PRODUCT_UNITS = ['piece', 'pack', 'meter', 'kg'];
+
+/** "piece", "kg", or "pack of 4". */
+export const unitLabel = (unit: string, unitsPerPack = 1) =>
+  unit === 'pack' && unitsPerPack > 1 ? `pack of ${unitsPerPack}` : unit;
 
 /** Extra photos the backend accepts on create, after the main one. */
 const MAX_GALLERY = 10;
@@ -10,7 +15,7 @@ const MAX_GALLERY = 10;
  * stripped — so "Price (₹) *" and "price" both match `price`. Must stay in step
  * with scripts/make_import_template.py, which writes the downloadable template. */
 const COLUMNS = [
-  'name', 'category', 'price', 'unit', 'stock', 'sku', 'brand', 'vendor', 'tagline', 'description',
+  'name', 'category', 'price', 'unit', 'packsize', 'stock', 'sku', 'brand', 'vendor', 'tagline', 'description',
   'features', 'specifications', 'imageurls', 'videourl', 'gst', 'hsncode', 'status', 'instock',
   'weightkg', 'lengthcm', 'widthcm', 'heightcm', 'variantsize', 'variantcolour', 'variantcolor',
 ] as const;
@@ -25,6 +30,8 @@ export interface ImportVariant {
   size?: string;
   color?: string;
   unit: string;
+  /** items in one pack — only when `unit` is pack */
+  unitsPerPack?: number;
   price: number;
   stockQty: number;
   weightKg?: number;
@@ -145,6 +152,10 @@ export function parseProductSheet(sheet: Cell[][], lookups: Lookups): ParseResul
 
     const unit = text(get('unit')).toLowerCase() || 'piece';
     if (!PRODUCT_UNITS.includes(unit)) errors.push(`Unit "${unit}" isn't one of: ${PRODUCT_UNITS.join(', ')}.`);
+    const unitsPerPack = number(get('packsize'));
+    if (unit === 'pack' && (unitsPerPack === null || !Number.isInteger(unitsPerPack) || unitsPerPack < 2)) {
+      errors.push(`Pack size "${text(get('packsize'))}" must be a whole number, 2 or more, when Unit is pack.`);
+    }
 
     const stock = text(get('stock')) === '' ? 0 : number(get('stock'));
     if (stock === null || !Number.isInteger(stock) || stock < 0) errors.push(`Stock "${text(get('stock'))}" must be a whole number, 0 or more.`);
@@ -210,6 +221,7 @@ export function parseProductSheet(sheet: Cell[][], lookups: Lookups): ParseResul
       ...(size ? { size } : {}),
       ...(color ? { color } : {}),
       unit,
+      ...(unit === 'pack' ? { unitsPerPack: unitsPerPack! } : {}),
       price: price!,
       stockQty: stock!,
       ...dims,

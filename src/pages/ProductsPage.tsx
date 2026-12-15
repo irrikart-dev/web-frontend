@@ -8,6 +8,7 @@ import { useAuth } from '../lib/auth';
 import { getBrands } from '../lib/brands';
 import { getCategories, inCategory } from '../lib/categories';
 import { formatMoney } from '../lib/format';
+import { unitLabel } from '../lib/productImport';
 import type { Brand, Category, Product, ProductStatus } from '../lib/types';
 
 const STATUS_LABEL: Record<ProductStatus, string> = { PUBLISHED: 'Live', DRAFT: 'Draft', ARCHIVED: 'Archived' };
@@ -337,7 +338,7 @@ function ProductRow({
             <p className="truncate font-semibold text-ink-900">{product.name}</p>
             <p className="truncate text-xs text-ink-300">
               {product.brandName ? `${product.brandName} · ` : ''}
-              {product.source === 'seed' ? 'Original catalogue' : 'Added in dashboard'} · {product.unit}
+              {product.source === 'seed' ? 'Original catalogue' : 'Added in dashboard'} · {unitLabel(product.unit, product.unitsPerPack)}
             </p>
           </div>
         </div>

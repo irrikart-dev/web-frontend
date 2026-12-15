@@ -54,6 +54,8 @@ export interface Product {
   features: string[];
   specs: Spec[];
   unit: string;
+  /** default variant's items per pack; 1 unless unit is pack */
+  unitsPerPack: number;
   price: number;
   rating: number;
   reviewCount: number;

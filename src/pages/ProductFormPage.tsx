@@ -9,7 +9,7 @@ import { useAuth } from '../lib/auth';
 import { getBrands } from '../lib/brands';
 import { getCategories } from '../lib/categories';
 import { formatMoney } from '../lib/format';
-import { PRODUCT_UNITS } from '../lib/productImport';
+import { PRODUCT_UNITS, unitLabel } from '../lib/productImport';
 import { getVendors } from '../lib/vendors';
 import type {
   Brand,
@@ -33,6 +33,8 @@ interface FormState {
   tagline: string;
   description: string;
   unit: string;
+  /** items in one pack; only sent when unit is pack */
+  packSize: string;
   price: string;
   /** GST % included in the price; blank = not set. */
   gstRate: string;
@@ -57,6 +59,7 @@ const EMPTY: FormState = {
   tagline: '',
   description: '',
   unit: 'piece',
+  packSize: '',
   price: '',
   gstRate: '',
   hsnCode: '',
@@ -70,7 +73,33 @@ const EMPTY: FormState = {
   status: 'PUBLISHED',
 };
 
-// a different pack size (e.g. a dozen, a carton of 50) is its own variant with its own price
+/** The form's fields as the saved product has them. */
+function toForm(p: Product): FormState {
+  return {
+    name: p.name,
+    sku: p.sku,
+    category: p.category,
+    brandId: p.brandId ?? '',
+    vendorId: p.vendorId,
+    tagline: p.tagline,
+    description: p.description,
+    unit: p.unit,
+    packSize: p.unitsPerPack > 1 ? String(p.unitsPerPack) : '',
+    price: String(p.price),
+    gstRate: p.gstRate == null ? '' : String(p.gstRate),
+    hsnCode: p.hsnCode ?? '',
+    stockQty: String(p.stockQty),
+    imageUrl: p.imageUrl ?? '',
+    videoUrl: p.videoUrl ?? '',
+    manualUrl: p.manualUrl ?? '',
+    features: p.features,
+    specs: p.specs,
+    inStock: p.inStock,
+    status: p.status,
+  };
+}
+
+// a different pack size (a pack of 4, a pack of 6) is its own variant with its own price
 const UNITS = PRODUCT_UNITS;
 
 // matches galleryUrls' max(10) in the backend's create schema
@@ -165,36 +194,19 @@ export function ProductFormPage() {
     if (isNew) return;
     api<{ data: Product }>(`${base}/products/${id}`)
       .then((r) => {
-        const p = r.data;
-        setExisting(p);
-        setForm({
-          name: p.name,
-          sku: p.sku,
-          category: p.category,
-          brandId: p.brandId ?? '',
-          vendorId: p.vendorId,
-          tagline: p.tagline,
-          description: p.description,
-          unit: p.unit,
-          price: String(p.price),
-          gstRate: p.gstRate == null ? '' : String(p.gstRate),
-          hsnCode: p.hsnCode ?? '',
-          stockQty: String(p.stockQty),
-          imageUrl: p.imageUrl ?? '',
-          videoUrl: p.videoUrl ?? '',
-          manualUrl: p.manualUrl ?? '',
-          features: p.features,
-          specs: p.specs,
-          inStock: p.inStock,
-          status: p.status,
-        });
+        setExisting(r.data);
+        setForm(toForm(r.data));
       })
       .catch((e) => setError((e as Error).message))
       .finally(() => setLoading(false));
   }, [id, isNew, base]);
 
-  const set = <K extends keyof FormState>(key: K, value: FormState[K]) =>
+  // "Saved" shows after a save until the next edit
+  const [saved, setSaved] = useState(false);
+  const set = <K extends keyof FormState>(key: K, value: FormState[K]) => {
+    setSaved(false);
     setForm((f) => ({ ...f, [key]: value }));
+  };
 
   // Gallery images and variants save immediately on their own actions rather
   // than waiting for the main form submit — each is a standalone admin
@@ -268,6 +280,7 @@ export function ProductFormPage() {
         body: JSON.stringify({
           size: input.size.trim() || undefined,
           unit: input.unit,
+          ...(input.unit === 'pack' ? { unitsPerPack: Number(input.packSize) } : {}),
           price: Number(input.price),
           stockQty: Number(input.stockQty) || 0,
         }),
@@ -308,6 +321,12 @@ export function ProductFormPage() {
     setSaving(true);
     setError(null);
     setFieldErrors({});
+    if (!validPackSize(form.unit, form.packSize)) {
+      setMode('edit');
+      setFieldErrors({ unitsPerPack: 'A pack holds at least 2 items.' });
+      setSaving(false);
+      return;
+    }
 
     let imageUrl = form.imageUrl.trim() || null;
     let galleryUrls: string[] = [];
@@ -342,6 +361,7 @@ export function ProductFormPage() {
       tagline: form.tagline.trim(),
       description: form.description.trim(),
       unit: form.unit,
+      ...(form.unit === 'pack' ? { unitsPerPack: Number(form.packSize) } : {}),
       price: Number(form.price),
       gstRate: form.gstRate === '' ? null : Number(form.gstRate),
       hsnCode: form.hsnCode.trim() || null,
@@ -359,11 +379,20 @@ export function ProductFormPage() {
 
     try {
       if (isNew) {
-        await api(`${base}/products`, { method: 'POST', body: JSON.stringify(payload) });
+        const r = await api<{ data: Product }>(`${base}/products`, { method: 'POST', body: JSON.stringify(payload) });
+        // keep editing the product just created, at its own URL
+        setGalleryFiles([]);
+        navigate(`/products/${r.data.id}`, { replace: true });
       } else {
-        await api(`${base}/products/${id}`, { method: 'PATCH', body: JSON.stringify(payload) });
+        // stay on the page, showing what the server saved
+        const r = await api<{ data: Product }>(`${base}/products/${id}`, { method: 'PATCH', body: JSON.stringify(payload) });
+        setExisting(r.data);
+        setForm(toForm(r.data));
+        setImageFile(null);
+        setImagePreview(null);
+        setManualFile(null);
+        setSaved(true);
       }
-      navigate('/products');
     } catch (err) {
       if (err instanceof ApiError) {
         setError(err.message);
@@ -433,8 +462,13 @@ export function ProductFormPage() {
               </button>
             ))}
           </div>
+          {saved && (
+            <span className="text-sm font-semibold text-brand-600" role="status">
+              Saved
+            </span>
+          )}
           <Link to="/products" className="btn-ghost">
-            Cancel
+            {isNew ? 'Cancel' : 'Back'}
           </Link>
           <button className="btn-primary" disabled={saving}>
             {saving ? 'Saving...' : isNew ? 'Create product' : 'Save changes'}
@@ -455,7 +489,7 @@ export function ProductFormPage() {
           name={form.name}
           tagline={form.tagline}
           price={Number(form.price) || 0}
-          unit={form.unit}
+          unit={unitLabel(form.unit, Number(form.packSize))}
           stock={stock}
           stockQty={Number(form.stockQty) || 0}
           variants={existing?.variants ?? []}
@@ -582,22 +616,19 @@ export function ProductFormPage() {
                       required
                     />
                     <span className="text-sm text-ink-500">/</span>
-                    <select
+                    <UnitPicker
                       className="inline-field mx-0 text-sm text-ink-500"
-                      value={form.unit}
-                      onChange={(e) => set('unit', e.target.value)}
-                      aria-label="Pack unit"
-                    >
-                      {UNITS.map((u) => (
-                        <option key={u} value={u}>
-                          {u}
-                        </option>
-                      ))}
-                    </select>
+                      units={UNITS}
+                      unit={form.unit}
+                      packSize={form.packSize}
+                      onUnit={(u) => set('unit', u)}
+                      onPackSize={(n) => set('packSize', n)}
+                    />
                     <StockPill stock={stock} className="ml-auto" />
                   </div>
                   <p className="text-xs text-ink-300">Inclusive of all taxes</p>
                   {err('price')}
+                  {err('unitsPerPack')}
                 </div>
 
                 <div className="grid grid-cols-3 gap-2">
@@ -612,7 +643,7 @@ export function ProductFormPage() {
                       aria-label="Stock quantity"
                     />
                   </FactTile>
-                  <FactTile label="Sold per">{capitalize(form.unit)}</FactTile>
+                  <FactTile label="Sold per">{capitalize(unitLabel(form.unit, Number(form.packSize)))}</FactTile>
                   <FactTile label="Dispatch">24–48h</FactTile>
                 </div>
                 {err('stockQty')}
@@ -826,6 +857,53 @@ function stockStatus(inStock: boolean, qty: number): Stock {
 
 const capitalize = (s: string) => (s ? s[0].toUpperCase() + s.slice(1) : s);
 
+const validPackSize = (unit: string, packSize: string) =>
+  unit !== 'pack' || (Number.isInteger(Number(packSize)) && Number(packSize) >= 2);
+
+/** Unit select; for a pack, also how many items one pack holds. */
+function UnitPicker({
+  units,
+  unit,
+  packSize,
+  onUnit,
+  onPackSize,
+  className = 'field',
+}: {
+  units: string[];
+  unit: string;
+  packSize: string;
+  onUnit: (unit: string) => void;
+  onPackSize: (packSize: string) => void;
+  className?: string;
+}) {
+  return (
+    <span className="flex items-center gap-1">
+      <select className={className} value={unit} onChange={(e) => onUnit(e.target.value)} aria-label="Unit">
+        {units.map((u) => (
+          <option key={u} value={u}>
+            {u}
+          </option>
+        ))}
+      </select>
+      {unit === 'pack' && (
+        <>
+          <span className="text-xs text-ink-500">of</span>
+          <input
+            className={`${className} w-16`}
+            type="number"
+            min={2}
+            step={1}
+            value={packSize}
+            onChange={(e) => onPackSize(e.target.value)}
+            placeholder="4"
+            aria-label="Items per pack"
+          />
+        </>
+      )}
+    </span>
+  );
+}
+
 function StockPill({ stock, className = '' }: { stock: Stock; className?: string }) {
   const tone = {
     success: 'bg-brand-50 text-brand-700',
@@ -958,7 +1036,7 @@ function ProductPreview({
                       i === 0 ? 'border-brand-500 bg-brand-50 font-semibold text-brand-700' : 'border-ink-100 text-ink-700'
                     }`}
                   >
-                    {[v.size, v.unit].filter(Boolean).join(' · ')}
+                    {[v.size, unitLabel(v.unit, v.unitsPerPack)].filter(Boolean).join(' · ')}
                   </span>
                 ))}
               </div>
@@ -1060,6 +1138,7 @@ function SpecEditor({
 interface VariantDraft {
   size: string;
   unit: string;
+  packSize: string;
   price: string;
   stockQty: string;
 }
@@ -1082,10 +1161,14 @@ function VariantsSection({
   onSave: (variantId: string, patch: Partial<ProductVariant>) => Promise<void>;
   onDelete: (variantId: string) => Promise<void>;
 }) {
-  const empty: VariantDraft = { size: '', unit: units[0] ?? 'piece', price: '', stockQty: '0' };
+  const empty: VariantDraft = { size: '', unit: units[0] ?? 'piece', packSize: '', price: '', stockQty: '0' };
   const [draft, setDraft] = useState<VariantDraft>(empty);
   const [busy, setBusy] = useState(false);
-  const draftValid = !!draft.price && Number.isInteger(Number(draft.stockQty)) && Number(draft.stockQty) >= 0;
+  const draftValid =
+    !!draft.price &&
+    Number.isInteger(Number(draft.stockQty)) &&
+    Number(draft.stockQty) >= 0 &&
+    validPackSize(draft.unit, draft.packSize);
 
   return (
     <section className="card space-y-4 p-5">
@@ -1136,13 +1219,13 @@ function VariantsSection({
               />
             </CellInput>
             <CellInput label="Unit">
-              <select className="field" value={draft.unit} onChange={(e) => setDraft((d) => ({ ...d, unit: e.target.value }))}>
-                {units.map((u) => (
-                  <option key={u} value={u}>
-                    {u}
-                  </option>
-                ))}
-              </select>
+              <UnitPicker
+                units={units}
+                unit={draft.unit}
+                packSize={draft.packSize}
+                onUnit={(unit) => setDraft((d) => ({ ...d, unit }))}
+                onPackSize={(packSize) => setDraft((d) => ({ ...d, packSize }))}
+              />
             </CellInput>
             <CellInput label="Price (₹)">
               <input
@@ -1218,6 +1301,8 @@ function VariantRow({
 }) {
   const [size, setSize] = useState(variant.size ?? '');
   const [unit, setUnit] = useState(variant.unit);
+  const savedPackSize = variant.unitsPerPack > 1 ? String(variant.unitsPerPack) : '';
+  const [packSize, setPackSize] = useState(savedPackSize);
   const [price, setPrice] = useState(String(variant.price));
   const [stockQty, setStockQty] = useState(String(variant.stockQty));
   const [busy, setBusy] = useState(false);
@@ -1225,6 +1310,7 @@ function VariantRow({
   const dirty =
     size !== (variant.size ?? '') ||
     unit !== variant.unit ||
+    packSize !== savedPackSize ||
     price !== String(variant.price) ||
     stockQty !== String(variant.stockQty);
 
@@ -1244,13 +1330,7 @@ function VariantRow({
         <input className="field" value={size} onChange={(e) => setSize(e.target.value)} placeholder="e.g. 16mm" />
       </CellInput>
       <CellInput label="Unit">
-        <select className="field" value={unit} onChange={(e) => setUnit(e.target.value)}>
-          {units.map((u) => (
-            <option key={u} value={u}>
-              {u}
-            </option>
-          ))}
-        </select>
+        <UnitPicker units={units} unit={unit} packSize={packSize} onUnit={setUnit} onPackSize={setPackSize} />
       </CellInput>
       <CellInput label="Price (₹)">
         <input className="field" type="number" min={0} value={price} onChange={(e) => setPrice(e.target.value)} />
@@ -1271,12 +1351,13 @@ function VariantRow({
           <button
             type="button"
             className="btn-primary px-3 py-1.5 text-xs"
-            disabled={busy}
+            disabled={busy || !validPackSize(unit, packSize)}
             onClick={async () => {
               setBusy(true);
               await onSave({
                 size: size.trim() || undefined,
                 unit,
+                ...(unit === 'pack' ? { unitsPerPack: Number(packSize) } : {}),
                 price: Number(price),
                 ...(variant.packOf ? {} : { stockQty: Number(stockQty) }),
               });
