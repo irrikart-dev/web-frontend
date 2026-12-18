@@ -6,7 +6,7 @@ from openpyxl.styles import Alignment, Font, PatternFill
 from openpyxl.worksheet.datavalidation import DataValidation
 
 out = sys.argv[1]
-UNITS = ['piece', 'pack', 'meter', 'kg']
+UNITS = ['piece', 'pack', 'meter', 'kg', 'litre']
 
 # (header, width, required, what to enter, example)
 COLS = [

@@ -101,6 +101,8 @@ export type OrderStatus =
 export interface OrderSummary {
   id: string;
   orderNumber: string;
+  /** e.g. IRK/26-27/0001 — assigned when the order is confirmed; null before that. */
+  invoiceNumber?: string | null;
   status: OrderStatus;
   paymentMethod: 'ONLINE' | 'COD';
   /** Latest gateway attempt; null for COD. */
@@ -303,10 +305,17 @@ export interface Coupon {
   type: 'FLAT' | 'PERCENT' | 'BUY_X_GET_Y';
   /** Unused (0) for BUY_X_GET_Y. */
   value: number;
-  /** BUY_X_GET_Y only: buy this many of an item... */
+  /** BUY_X_GET_Y only: for every `buyQty` eligible units bought... */
   buyQty: number | null;
-  /** ...get this many more of the same item free. */
+  /** ...the `getQty` cheapest eligible units go free. Units are pooled across products. */
   getQty: number | null;
+  /** BUY_X_GET_Y only. Both empty = every product; a category also covers its sub-categories. */
+  eligibleProductIds: string[];
+  eligibleCategoryIds: string[];
+  /** BUY_X_GET_Y only: most units free per order; null = no cap. */
+  maxFreeUnits: number | null;
+  /** Applied at checkout without a code when the cart qualifies; the best offer wins. */
+  autoApply: boolean;
   minCartValue: number | null;
   usageLimit: number | null;
   perUserLimit: number | null;
@@ -382,8 +391,8 @@ export interface RfqRequest {
   status: RfqStatus;
   quantity: number;
   requirements: string | null;
-  /** Per unit, whole rupees. */
-  targetPrice: number | null;
+  /** Per unit, whole rupees. No longer collected; only on old requests. */
+  targetPrice?: number | null;
   /** Staff-only. */
   adminNote: string | null;
   createdAt: string;

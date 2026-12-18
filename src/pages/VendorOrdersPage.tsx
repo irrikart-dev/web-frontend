@@ -65,7 +65,10 @@ export function VendorOrdersPage() {
               )}
               {orders.map((o) => (
                 <tr key={o.id} className="cursor-pointer hover:bg-ink-50/60" onClick={() => setOpenId(o.id)}>
-                  <td className="px-4 py-3 font-mono text-xs text-ink-700">{o.orderNumber}</td>
+                  <td className="px-4 py-3 font-mono text-xs text-ink-700">
+                    {o.orderNumber}
+                    {o.invoiceNumber && <p className="text-[11px] text-ink-300">Inv {o.invoiceNumber}</p>}
+                  </td>
                   <td className="px-4 py-3">
                     <div className="flex items-center gap-2">
                       <OrderStatusBadge status={o.status} />
@@ -124,7 +127,12 @@ function VendorOrderModal({ id, onClose, onChanged }: { id: string; onClose: () 
     <Modal onClose={onClose}>
       <div className="card space-y-5 p-6">
         <div className="flex items-start justify-between gap-4">
-          <h2 className="text-lg font-bold text-ink-900">{order?.orderNumber ?? 'Order'}</h2>
+          <div>
+            <h2 className="text-lg font-bold text-ink-900">{order?.orderNumber ?? 'Order'}</h2>
+            {order?.invoiceNumber && (
+              <p className="font-mono text-xs text-ink-500">Invoice {order.invoiceNumber}</p>
+            )}
+          </div>
           <button className="btn-ghost" onClick={onClose}>
             Close
           </button>

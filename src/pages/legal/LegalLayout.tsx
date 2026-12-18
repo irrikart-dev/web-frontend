@@ -13,10 +13,11 @@ export function LegalLayout({ title, children }: { title: string; children: Reac
             <img src="/irrikart_logo_full.png" alt="IrriKart" className="h-8 w-auto" />
           </a>
           <nav className="ml-auto flex flex-wrap justify-end gap-x-4 gap-y-1 text-sm text-ink-500">
-            <Link to="/privacy" className="hover:text-ink-900">Privacy</Link>
             <Link to="/terms" className="hover:text-ink-900">Terms</Link>
-            <Link to="/refund-policy" className="hover:text-ink-900">Refunds</Link>
+            <Link to="/privacy" className="hover:text-ink-900">Privacy</Link>
+            <Link to="/refund-policy" className="hover:text-ink-900">Returns &amp; replacement</Link>
             <Link to="/delete-account" className="hover:text-ink-900">Delete account</Link>
+            <Link to="/about" className="hover:text-ink-900">About</Link>
           </nav>
         </div>
       </header>

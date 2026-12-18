@@ -8,6 +8,7 @@ import {
   ReasonForm,
   STATUS_LABEL,
   downloadPdf,
+  invoiceFileName,
   paymentLabel,
 } from '../components/OrderParts';
 import { ApiError, api } from '../lib/api';
@@ -144,7 +145,10 @@ export function AdminOrdersPage() {
               )}
               {data?.items.map((o) => (
                 <tr key={o.id} className="cursor-pointer hover:bg-ink-50/60" onClick={() => setOpenId(o.id)}>
-                  <td className="px-4 py-3 font-mono text-xs text-ink-700">{o.orderNumber}</td>
+                  <td className="px-4 py-3 font-mono text-xs text-ink-700">
+                    {o.orderNumber}
+                    {o.invoiceNumber && <p className="text-[11px] text-ink-300">Inv {o.invoiceNumber}</p>}
+                  </td>
                   <td className="px-4 py-3">
                     <p className="text-ink-900">{o.customer}</p>
                     {o.customerPhone && o.customerPhone !== o.customer && (
@@ -243,6 +247,9 @@ function AdminOrderModal({ id, onClose, onChanged }: { id: string; onClose: () =
         <div className="flex items-start justify-between gap-4">
           <div>
             <h2 className="text-lg font-bold text-ink-900">{order?.orderNumber ?? 'Order'}</h2>
+            {order?.invoiceNumber && (
+              <p className="font-mono text-xs text-ink-500">Invoice {order.invoiceNumber}</p>
+            )}
             {order && (
               <p className="text-sm text-ink-500">
                 {order.customer.name}
@@ -341,7 +348,7 @@ function AdminOrderModal({ id, onClose, onChanged }: { id: string; onClose: () =
                   <button
                     className="btn-ghost"
                     onClick={() =>
-                      downloadPdf(`/admin/orders/${id}/invoice`, `invoice-${order.orderNumber}.pdf`).catch((e) =>
+                      downloadPdf(`/admin/orders/${id}/invoice`, invoiceFileName(order)).catch((e) =>
                         setError((e as Error).message),
                       )
                     }

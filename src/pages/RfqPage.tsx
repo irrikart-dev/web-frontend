@@ -3,7 +3,7 @@ import { useCallback, useEffect, useState } from 'react';
 import { IconSearch } from '../components/icons';
 import { Modal } from '../components/Modal';
 import { api } from '../lib/api';
-import { formatDate, formatMoney } from '../lib/format';
+import { formatDate } from '../lib/format';
 import type { Paged, RfqRequest, RfqStatus } from '../lib/types';
 
 const LIMIT = 25;
@@ -89,13 +89,12 @@ export function RfqPage() {
 
       <div className="card overflow-hidden">
         <div className="overflow-x-auto">
-          <table className="w-full min-w-[760px] text-sm">
+          <table className="w-full min-w-[640px] text-sm">
             <thead className="bg-ink-50 text-left text-xs font-semibold tracking-wide text-ink-500 uppercase">
               <tr>
                 <th className="px-4 py-3">Customer</th>
                 <th className="px-4 py-3">Product</th>
                 <th className="px-4 py-3">Quantity</th>
-                <th className="px-4 py-3">Target price</th>
                 <th className="px-4 py-3">Received</th>
                 <th className="px-4 py-3">Status</th>
               </tr>
@@ -103,14 +102,14 @@ export function RfqPage() {
             <tbody className="divide-y divide-ink-100">
               {!data && !error && (
                 <tr>
-                  <td colSpan={6} className="px-4 py-10 text-center text-ink-500">
+                  <td colSpan={5} className="px-4 py-10 text-center text-ink-500">
                     Loading quote requests...
                   </td>
                 </tr>
               )}
               {data?.items.length === 0 && (
                 <tr>
-                  <td colSpan={6} className="px-4 py-10 text-center text-ink-500">
+                  <td colSpan={5} className="px-4 py-10 text-center text-ink-500">
                     No quote requests match those filters.
                   </td>
                 </tr>
@@ -125,7 +124,6 @@ export function RfqPage() {
                     {r.product?.title ?? <span className="text-ink-300">General request</span>}
                   </td>
                   <td className="px-4 py-3 text-ink-700">{r.quantity}</td>
-                  <td className="px-4 py-3 text-ink-700">{r.targetPrice != null ? formatMoney(r.targetPrice) : '—'}</td>
                   <td className="px-4 py-3 text-ink-500">{formatDate(r.createdAt)}</td>
                   <td className="px-4 py-3">
                     <StatusPill status={r.status} />
@@ -223,10 +221,6 @@ function RfqModal({ id, onClose, onChanged }: { id: string; onClose: () => void;
               <div>
                 <dt className="text-xs font-semibold tracking-wide text-ink-500 uppercase">Quantity</dt>
                 <dd className="text-ink-900">{rfq.quantity}</dd>
-              </div>
-              <div>
-                <dt className="text-xs font-semibold tracking-wide text-ink-500 uppercase">Target price</dt>
-                <dd className="text-ink-900">{rfq.targetPrice != null ? `${formatMoney(rfq.targetPrice)} / unit` : 'Not given'}</dd>
               </div>
             </dl>
 

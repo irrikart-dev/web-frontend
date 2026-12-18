@@ -127,6 +127,7 @@
 }
 .legal-doc h1 { font-size: 1.35rem; }
 .legal-doc h2 { font-size: 1.15rem; }
+.legal-doc h3 { font-size: 1.05rem; margin-top: 1.25rem; }
 .legal-doc p { margin-top: 0.75rem; }
 .legal-doc ol, .legal-doc ul { margin-top: 0.5rem; padding-left: 1.5rem; }
 .legal-doc ol { list-style: decimal; }

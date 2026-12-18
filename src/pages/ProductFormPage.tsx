@@ -9,7 +9,7 @@ import { useAuth } from '../lib/auth';
 import { getBrands } from '../lib/brands';
 import { getCategories } from '../lib/categories';
 import { formatMoney } from '../lib/format';
-import { PRODUCT_UNITS, unitLabel } from '../lib/productImport';
+import { PRODUCT_UNIT_NAMES, PRODUCT_UNITS, unitLabel } from '../lib/productImport';
 import { getVendors } from '../lib/vendors';
 import type {
   Brand,
@@ -881,7 +881,7 @@ function UnitPicker({
       <select className={className} value={unit} onChange={(e) => onUnit(e.target.value)} aria-label="Unit">
         {units.map((u) => (
           <option key={u} value={u}>
-            {u}
+            {PRODUCT_UNIT_NAMES[u] ?? u}
           </option>
         ))}
       </select>

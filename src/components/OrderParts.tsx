@@ -185,6 +185,13 @@ export function ReasonForm({
   );
 }
 
+/** `invoice-IRK-26-27-0001.pdf`; falls back to the order number before an invoice number is assigned. */
+export function invoiceFileName(order: { orderNumber: string; invoiceNumber?: string | null }) {
+  return order.invoiceNumber
+    ? `invoice-${order.invoiceNumber.replaceAll('/', '-')}.pdf`
+    : `invoice-${order.orderNumber}.pdf`;
+}
+
 /** Downloads a PDF from an authenticated endpoint (a plain link can't send the bearer token). */
 export async function downloadPdf(path: string, filename: string) {
   const token = await firebaseAuth.currentUser?.getIdToken();

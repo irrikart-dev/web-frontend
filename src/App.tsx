@@ -48,6 +48,7 @@ const PUBLIC_PAGES: Record<string, () => JSX.Element> = {
   '/privacy': PrivacyPage,
   '/terms': TermsPage,
   '/refund-policy': RefundPage,
+  '/returns': RefundPage,
   '/about': AboutPage,
   '/delete-account': DeleteAccountPage,
 };
