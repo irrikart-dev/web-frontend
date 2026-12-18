@@ -2,7 +2,7 @@ import type { Brand, Category, ProductStatus, Spec, Vendor } from './types';
 
 /** Units offered in the dashboard (the product form and the import). A `pack`
  * also carries how many items it holds (`unitsPerPack`, at least 2). */
-export const PRODUCT_UNITS = ['piece', 'pack', 'meter', 'kg', 'litre'];
+export const PRODUCT_UNITS = ['piece', 'pack', 'meter', 'kg'];
 
 /** Display names for the unit pickers. */
 export const PRODUCT_UNIT_NAMES: Record<string, string> = {
@@ -10,7 +10,6 @@ export const PRODUCT_UNIT_NAMES: Record<string, string> = {
   pack: 'Pack',
   meter: 'Meter',
   kg: 'Kg',
-  litre: 'Litre',
 };
 
 /** "piece", "kg", or "pack of 4". */
